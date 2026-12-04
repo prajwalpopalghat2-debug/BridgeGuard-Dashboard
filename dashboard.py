@@ -6,238 +6,167 @@ import plotly.graph_objects as go
 from datetime import datetime, timedelta
 from streamlit_autorefresh import st_autorefresh
 
-# ---------------------------------------------------------
-# BridgeGuard - Public Dashboard Preview
-# IMPORTANT: This version uses DEMO / SIMULATED data only.
-# Backend API and database integration will be added later.
-# ---------------------------------------------------------
+st.set_page_config(page_title="BridgeGuard | Structural Intelligence", page_icon="🌉", layout="wide")
 
-st.set_page_config(
-    page_title="BridgeGuard | Structural Monitoring",
-    page_icon="🌉",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
+NAVY, BLUE, TEAL, AMBER, RED = "#14243A", "#2563EB", "#0D9488", "#D97706", "#DC2626"
+MUTED, BG = "#64748B", "#F3F6FA"
+st_autorefresh(interval=10_000, key="bridgeguard_preview_refresh")
 
-# Theme colours
-NAVY = "#14243A"
-BLUE = "#2563EB"
-TEAL = "#0D9488"
-AMBER = "#D97706"
-RED = "#DC2626"
-MUTED = "#64748B"
+st.markdown(f"""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap');
+html,body,[class*="css"]{{font-family:'DM Sans',sans-serif}}
+.stApp{{background:{BG}}}
+[data-testid="stSidebar"]{{background:{NAVY}}}
+[data-testid="stSidebar"] *{{color:#E8EEF7!important}}
+.block-container{{padding-top:1.5rem;max-width:1500px}}
+.hero{{background:linear-gradient(110deg,rgba(20,36,58,.98),rgba(37,99,235,.82)),url('https://images.unsplash.com/photo-1519501025264-65ba15a82390?w=1800') center/cover;border-radius:20px;padding:30px 34px;color:white;margin-bottom:18px;box-shadow:0 12px 30px rgba(20,36,58,.16)}}
+.kicker{{color:#BBD1EA;font-size:11px;letter-spacing:2px;font-weight:800}}
+.hero h1{{font-size:32px;font-weight:800;margin:7px 0 4px;color:white}}
+.hero p{{color:#E2EAF5;font-size:14px}}
+.pill{{display:inline-block;padding:6px 11px;border-radius:30px;background:rgba(255,255,255,.14);font-size:11px;font-weight:700}}
+.section{{color:{NAVY};font-size:19px;font-weight:800;margin:12px 0}}
+.metric{{background:white;border:1px solid #E5EAF1;border-radius:16px;padding:17px 18px;box-shadow:0 4px 16px rgba(20,36,58,.045);min-height:118px}}
+.label{{color:{MUTED};font-size:12px;font-weight:700}}
+.value{{color:{NAVY};font-size:27px;font-weight:800;margin-top:7px}}
+.foot{{color:{MUTED};font-size:11px;margin-top:3px}}
+div[data-testid="stMetric"]{{background:white;border:1px solid #E5EAF1;padding:14px 16px;border-radius:14px}}
+</style>
+""", unsafe_allow_html=True)
 
-# Demo values refresh every 10 seconds. This is not live hardware data.
-st_autorefresh(interval=10_000, key="bridgeguard_demo_refresh")
-
-# Keep the same demo history during a browser session, then append a new point.
-if "demo_history" not in st.session_state:
-    rng = np.random.default_rng(42)
-    times = [datetime.now() - timedelta(minutes=5 * i) for i in range(23, -1, -1)]
-    st.session_state.demo_history = pd.DataFrame({
-        "Time": times,
-        "Temperature (°C)": np.clip(rng.normal(30, 1.8, 24), 24, 38),
-        "Humidity (%)": np.clip(rng.normal(62, 7, 24), 35, 85),
-        "Vibration (units)": np.clip(rng.normal(2.0, 0.55, 24), 0.4, 4.5),
-        "Accel X (g)": rng.normal(0.02, 0.04, 24),
-        "Accel Y (g)": rng.normal(0.01, 0.04, 24),
-        "Accel Z (g)": rng.normal(1.0, 0.035, 24),
+if "history" not in st.session_state:
+    rng=np.random.default_rng(27)
+    times=[datetime.now()-timedelta(minutes=5*i) for i in range(35,-1,-1)]
+    st.session_state.history=pd.DataFrame({
+        "Timestamp":times,
+        "Temperature (°C)":np.clip(rng.normal(30.2,1.4,36),25,37),
+        "Humidity (%)":np.clip(rng.normal(64,6,36),40,82),
+        "Vibration (units)":np.clip(rng.normal(2,.45,36),.5,4.3),
+        "Acceleration X (g)":rng.normal(.015,.035,36),
+        "Acceleration Y (g)":rng.normal(.008,.035,36),
+        "Acceleration Z (g)":rng.normal(1,.03,36),
     })
-    st.session_state.last_refresh = None
 
-def make_demo_reading():
-    """Generate illustrative values until the real API is connected."""
-    rng = np.random.default_rng()
-    return {
-        "Time": datetime.now(),
-        "Temperature (°C)": float(np.clip(rng.normal(30.5, 1.3), 25, 38)),
-        "Humidity (%)": float(np.clip(rng.normal(63, 5), 35, 85)),
-        "Vibration (units)": float(np.clip(rng.normal(2.1, 0.45), 0.4, 5.0)),
-        "Accel X (g)": float(rng.normal(0.02, 0.035)),
-        "Accel Y (g)": float(rng.normal(0.01, 0.035)),
-        "Accel Z (g)": float(rng.normal(1.0, 0.03)),
-    }
+rng=np.random.default_rng()
+new=pd.DataFrame([{
+    "Timestamp":datetime.now(),
+    "Temperature (°C)":float(np.clip(rng.normal(30.2,1.2),25,38)),
+    "Humidity (%)":float(np.clip(rng.normal(64,5),40,85)),
+    "Vibration (units)":float(np.clip(rng.normal(2,.42),.4,5)),
+    "Acceleration X (g)":float(rng.normal(.015,.035)),
+    "Acceleration Y (g)":float(rng.normal(.008,.035)),
+    "Acceleration Z (g)":float(rng.normal(1,.03)),
+}])
+history=pd.concat([st.session_state.history,new],ignore_index=True).tail(150)
+st.session_state.history=history
+latest,prev=history.iloc[-1],history.iloc[-2]
+vib=float(latest["Vibration (units)"])
+state="HIGH" if vib>=3.8 else "MODERATE" if vib>=2.8 else "NORMAL"
+state_color=RED if state=="HIGH" else AMBER if state=="MODERATE" else TEAL
 
-new_reading = make_demo_reading()
-history = st.session_state.demo_history
-history = pd.concat([history, pd.DataFrame([new_reading])], ignore_index=True)
-history = history.tail(100).reset_index(drop=True)
-st.session_state.demo_history = history
-
-latest = history.iloc[-1]
-previous = history.iloc[-2]
-
-def status_for_vibration(value):
-    if value >= 3.8:
-        return "High"
-    if value >= 2.8:
-        return "Moderate"
-    return "Normal"
-
-vibration_status = status_for_vibration(float(latest["Vibration (units)"]))
-overall_status = "ATTENTION" if vibration_status == "High" else "MONITORING"
-
-# -------------------- Sidebar --------------------
 with st.sidebar:
-    st.markdown(f"<h2 style='color:{NAVY}; margin-bottom:0;'>🌉 BridgeGuard</h2>", unsafe_allow_html=True)
-    st.caption("Intelligent Structural Health Monitoring")
+    st.markdown("## 🌉 BridgeGuard")
+    st.caption("STRUCTURAL INTELLIGENCE PLATFORM")
     st.divider()
-    page = st.radio(
-        "Navigation",
-        ["Overview", "Sensor Analytics", "Crack Detection", "Environment & Risk", "Alerts & Reports"],
-        index=0,
-    )
+    page=st.radio("WORKSPACE",["Command Center","Sensor Intelligence","Environment","Crack Detection","Reports & Alerts"])
     st.divider()
-    st.markdown("**System status**")
-    st.success("Dashboard online")
-    st.warning("DEMO DATA — not connected to hardware")
-    st.caption("Automatic preview refresh: every 10 seconds")
-    st.caption("Backend/API integration: pending")
+    st.markdown("**MONITORING ASSETS**")
+    st.write("🌉 Bridge Test-01")
+    st.write("📡 ESP32-S3 Gateway")
+    st.write("🟢 Preview service active")
+    st.divider()
+    st.caption("BUILD 1.0 · API/database integration pending")
 
-# -------------------- Header --------------------
-st.markdown(
-    f"""
-    <div style="background:linear-gradient(100deg,{NAVY},#1E3A5F);
-                padding:22px 26px;border-radius:14px;margin-bottom:16px;">
-      <div style="color:#BFD7F2;font-size:13px;letter-spacing:1.4px;">
-        STRUCTURAL HEALTH MONITORING SYSTEM
-      </div>
-      <div style="color:white;font-size:30px;font-weight:750;margin-top:4px;">
-        BridgeGuard Dashboard
-      </div>
-      <div style="color:#D5E3F2;font-size:14px;margin-top:5px;">
-        Sensor monitoring • Environmental tracking • Structural risk overview
-      </div>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+st.markdown("""
+<div class="hero">
+ <div class="kicker">INTELLIGENT STRUCTURAL HEALTH MONITORING</div>
+ <h1>BridgeGuard Command Center</h1>
+ <p>A unified view of vibration, motion, environmental conditions and structural inspection.</p>
+ <span class="pill">● SYSTEM PREVIEW</span> &nbsp; <span class="pill">ESP32-S3 ARCHITECTURE</span> &nbsp; <span class="pill">AUTO REFRESH · 10 SEC</span>
+</div>
+""",unsafe_allow_html=True)
+st.info("PREVIEW MODE: All readings are simulated demonstration values, not live ESP32 readings. FastAPI and database integration will be added later.")
 
-st.info(
-    "Preview version: the readings and charts below are simulated demonstration data. "
-    "They are not coming from the ESP32-S3 yet. We will connect the dashboard to your "
-    "FastAPI backend and database in the next phase."
-)
+def style_chart(fig,height=340):
+    fig.update_layout(height=height,paper_bgcolor="white",plot_bgcolor="white",
+        font=dict(family="DM Sans",color=NAVY,size=11),margin=dict(l=12,r=12,t=48,b=12),
+        legend=dict(orientation="h",y=1.12,x=0),hovermode="x unified")
+    fig.update_xaxes(showgrid=False)
+    fig.update_yaxes(gridcolor="#EEF2F6",zeroline=False)
+    return fig
 
-# -------------------- Overview --------------------
-if page == "Overview":
-    st.subheader("System Overview")
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Temperature", f"{latest['Temperature (°C)']:.1f} °C",
-              f"{latest['Temperature (°C)'] - previous['Temperature (°C)']:+.1f} °C")
-    c2.metric("Humidity", f"{latest['Humidity (%)']:.1f} %",
-              f"{latest['Humidity (%)'] - previous['Humidity (%)']:+.1f} %")
-    c3.metric("Vibration level", f"{latest['Vibration (units)']:.2f}",
-              f"{latest['Vibration (units)'] - previous['Vibration (units)']:+.2f}")
-    c4.metric("Structural status", overall_status, vibration_status)
-
-    st.markdown("### Sensor readings")
-    left, right = st.columns(2)
-    with left:
-        fig = px.line(history, x="Time", y="Vibration (units)",
-                      title="Piezo vibration trend", markers=True)
-        fig.update_traces(line_color=TEAL)
-        fig.update_layout(height=330, margin=dict(l=10, r=10, t=55, b=10))
-        st.plotly_chart(fig, use_container_width=True)
-    with right:
-        fig = px.line(history, x="Time",
-                      y=["Accel X (g)", "Accel Y (g)", "Accel Z (g)"],
-                      title="MPU6050 acceleration", markers=False)
-        fig.update_layout(height=330, margin=dict(l=10, r=10, t=55, b=10))
-        st.plotly_chart(fig, use_container_width=True)
-
-    st.markdown("### Latest sensor data")
-    display_cols = ["Time", "Temperature (°C)", "Humidity (%)",
-                    "Vibration (units)", "Accel X (g)", "Accel Y (g)", "Accel Z (g)"]
-    st.dataframe(history[display_cols].tail(8).sort_values("Time", ascending=False),
-                 use_container_width=True, hide_index=True)
-
-# -------------------- Sensor Analytics --------------------
-elif page == "Sensor Analytics":
-    st.subheader("Sensor Analytics")
-    sensor_choice = st.selectbox(
-        "Choose sensor parameter",
-        ["Vibration (units)", "Accel X (g)", "Accel Y (g)", "Accel Z (g)",
-         "Temperature (°C)", "Humidity (%)"],
-    )
-    fig = px.line(history, x="Time", y=sensor_choice, markers=True,
-                  title=f"{sensor_choice} — recent trend")
-    fig.update_layout(height=440, hovermode="x unified")
-    st.plotly_chart(fig, use_container_width=True)
-
-    st.markdown("### Recent readings")
-    st.dataframe(history[["Time", sensor_choice]].tail(20).sort_values("Time", ascending=False),
-                 use_container_width=True, hide_index=True)
-
-# -------------------- Crack Detection --------------------
-elif page == "Crack Detection":
-    st.subheader("Camera-Based Crack Detection")
-    st.warning("OV5640 camera integration and crack-detection model are pending.")
-    a, b = st.columns([1.2, 1])
+if page=="Command Center":
+    st.markdown('<div class="section">Live system snapshot</div>',unsafe_allow_html=True)
+    metrics=[
+        ("AIR TEMPERATURE",f"{latest['Temperature (°C)']:.1f} °C","DHT22 · Environmental"),
+        ("RELATIVE HUMIDITY",f"{latest['Humidity (%)']:.1f} %","DHT22 · Environmental"),
+        ("VIBRATION LEVEL",f"{vib:.2f}",f"SM111 Piezo · {state}"),
+        ("STRUCTURAL STATUS",state,"Preliminary vibration indicator")]
+    cols=st.columns(4)
+    for col,(label,value,foot) in zip(cols,metrics):
+        col.markdown(f'<div class="metric"><div class="label">{label}</div><div class="value">{value}</div><div class="foot">{foot}</div></div>',unsafe_allow_html=True)
+    st.markdown('<div class="section">Structural behaviour</div>',unsafe_allow_html=True)
+    a,b=st.columns([1.4,1])
     with a:
-        st.markdown("#### Camera feed / uploaded image")
-        st.image(
-            "https://placehold.co/900x420/14243A/FFFFFF?text=OV5640+Camera+Feed+%7C+Integration+Pending",
-            use_container_width=True,
-        )
+        fig=px.line(history,x="Timestamp",y="Vibration (units)",title="Piezo vibration trend",markers=True)
+        fig.update_traces(line=dict(color=TEAL,width=3),marker=dict(size=5))
+        st.plotly_chart(style_chart(fig),use_container_width=True)
     with b:
-        st.markdown("#### Detection summary")
-        st.metric("Detection status", "Not connected")
-        st.metric("Crack classification", "Awaiting image")
-        st.metric("Severity score", "—")
-        st.caption("This panel will display camera images and model predictions after integration.")
-
-# -------------------- Environment & Risk --------------------
-elif page == "Environment & Risk":
-    st.subheader("Environment & Risk Monitoring")
-    a, b = st.columns(2)
+        fig=go.Figure()
+        for col,color,name in [("Acceleration X (g)",BLUE,"X axis"),("Acceleration Y (g)",TEAL,"Y axis"),("Acceleration Z (g)",AMBER,"Z axis")]:
+            fig.add_trace(go.Scatter(x=history.Timestamp,y=history[col],name=name,mode="lines",line=dict(color=color,width=2)))
+        fig.update_layout(title="MPU6050 · 3-axis acceleration")
+        st.plotly_chart(style_chart(fig),use_container_width=True)
+    a,b=st.columns([1.2,1])
     with a:
-        st.metric("Temperature", f"{latest['Temperature (°C)']:.1f} °C")
-        st.metric("Humidity", f"{latest['Humidity (%)']:.1f} %")
-        env_df = history[["Time", "Temperature (°C)", "Humidity (%)"]].melt(
-            id_vars="Time", var_name="Parameter", value_name="Value"
-        )
-        fig = px.line(env_df, x="Time", y="Value", color="Parameter",
-                      title="Environmental trends", markers=True)
-        fig.update_layout(height=380)
-        st.plotly_chart(fig, use_container_width=True)
+        st.markdown('<div class="section">Environmental profile</div>',unsafe_allow_html=True)
+        env=history[["Timestamp","Temperature (°C)","Humidity (%)"]].melt(id_vars="Timestamp",var_name="Metric",value_name="Reading")
+        st.plotly_chart(style_chart(px.line(env,x="Timestamp",y="Reading",color="Metric")),use_container_width=True)
     with b:
-        st.markdown("#### Preliminary monitoring indicator")
-        if latest["Temperature (°C)"] > 36 or latest["Humidity (%)"] > 80 or latest["Vibration (units)"] > 3.8:
-            st.error("Elevated reading detected in the demonstration data.")
-        elif latest["Temperature (°C)"] > 34 or latest["Humidity (%)"] > 72 or latest["Vibration (units)"] > 2.8:
-            st.warning("Some readings are above the illustrative normal range.")
-        else:
-            st.success("Readings are within illustrative demonstration ranges.")
-        st.caption(
-            "These are example thresholds for the dashboard preview only. "
-            "They are not validated engineering safety limits and must be calibrated "
-            "using your sensor specifications and project testing."
-        )
+        st.markdown('<div class="section">Monitoring status</div>',unsafe_allow_html=True)
+        st.markdown(f'<div class="metric"><b>Vibration indicator:</b> <span style="color:{state_color};font-weight:800">{state}</span></div>',unsafe_allow_html=True)
+        st.write("🟢 MPU6050 · Motion")
+        st.write("🟢 SM111 · Vibration")
+        st.write("🟢 DHT22 · Environment")
+        st.write("🟡 OV5640 · Camera integration pending")
 
-# -------------------- Alerts & Reports --------------------
-elif page == "Alerts & Reports":
-    st.subheader("Alerts & Reports")
-    if vibration_status == "High":
-        st.error("High vibration indicator in simulated data.")
-    elif vibration_status == "Moderate":
-        st.warning("Moderate vibration indicator in simulated data.")
-    else:
-        st.success("No high-vibration indicator in the latest simulated reading.")
+elif page=="Sensor Intelligence":
+    st.markdown('<div class="section">Sensor intelligence & trends</div>',unsafe_allow_html=True)
+    selected=st.selectbox("Select parameter",["Vibration (units)","Acceleration X (g)","Acceleration Y (g)","Acceleration Z (g)","Temperature (°C)","Humidity (%)"])
+    fig=px.area(history,x="Timestamp",y=selected,title=f"{selected} · recent history")
+    fig.update_traces(line_color=BLUE,fillcolor="rgba(37,99,235,.12)")
+    st.plotly_chart(style_chart(fig,420),use_container_width=True)
+    st.dataframe(history.tail(20).sort_values("Timestamp",ascending=False),use_container_width=True,hide_index=True)
 
-    st.markdown("### Export demonstration readings")
-    csv = history.to_csv(index=False).encode("utf-8")
-    st.download_button(
-        "Download sensor history (CSV)",
-        data=csv,
-        file_name="bridgeguard_demo_sensor_history.csv",
-        mime="text/csv",
-    )
-    st.caption("The exported file contains simulated preview readings, not actual hardware data.")
+elif page=="Environment":
+    st.markdown('<div class="section">Environmental monitoring</div>',unsafe_allow_html=True)
+    a,b=st.columns(2)
+    a.metric("Temperature",f"{latest['Temperature (°C)']:.1f} °C")
+    b.metric("Humidity",f"{latest['Humidity (%)']:.1f} %")
+    fig=px.line(history,x="Timestamp",y=["Temperature (°C)","Humidity (%)"],title="Temperature and humidity history")
+    st.plotly_chart(style_chart(fig,400),use_container_width=True)
+    st.warning("Any risk thresholds in this preview are illustrative only, not validated bridge-safety limits.")
 
-# -------------------- Footer --------------------
+elif page=="Crack Detection":
+    st.markdown('<div class="section">Visual inspection workspace</div>',unsafe_allow_html=True)
+    st.warning("OV5640 camera and AI crack-classification pipeline are not connected yet.")
+    st.image("https://images.unsplash.com/photo-1519501025264-65ba15a82390?w=1400",caption="Illustrative infrastructure image — not a live camera feed or crack analysis.",use_container_width=True)
+    uploaded=st.file_uploader("Preview an inspection image (optional)",type=["jpg","jpeg","png"])
+    if uploaded:
+        st.image(uploaded,caption="Uploaded image — AI analysis is not enabled yet.",use_container_width=True)
+    x,y,z=st.columns(3)
+    x.metric("Camera status","Pending")
+    y.metric("Crack detection","Not connected")
+    z.metric("Severity classification","Pending")
+
+elif page=="Reports & Alerts":
+    st.markdown('<div class="section">Alerts & data export</div>',unsafe_allow_html=True)
+    if state=="HIGH": st.error("High vibration indicator in simulated preview data.")
+    elif state=="MODERATE": st.warning("Moderate vibration indicator in simulated preview data.")
+    else: st.success("No high-vibration indicator in the latest simulated preview reading.")
+    st.caption("Alert bands are illustrative UI thresholds, not validated structural safety criteria.")
+    st.download_button("⬇ Download preview readings (CSV)",history.to_csv(index=False).encode("utf-8"),"bridgeguard_preview_readings.csv","text/csv")
+    st.dataframe(history.tail(25).sort_values("Timestamp",ascending=False),use_container_width=True,hide_index=True)
+
 st.divider()
-st.caption(
-    f"BridgeGuard | Last preview refresh: {datetime.now().strftime('%d %b %Y, %I:%M:%S %p')} "
-    "| Demo build — API/database integration pending"
-)
+st.markdown(f"<div style='text-align:center;color:{MUTED};font-size:11px'>BRIDGEGUARD · STRUCTURAL INTELLIGENCE PLATFORM · PREVIEW BUILD<br>Last refresh: {datetime.now().strftime('%d %b %Y · %I:%M:%S %p')} · Demo values only · Strain gauge excluded</div>",unsafe_allow_html=True)
