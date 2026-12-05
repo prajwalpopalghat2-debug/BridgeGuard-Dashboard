@@ -208,7 +208,6 @@ def api_get(endpoint, params=None):
     except ValueError:
         return None, "The API returned a response that was not valid JSON."
 
-
 def extract_records(payload):
     """Accept either a direct list or a common wrapped API response."""
     if isinstance(payload, list):
@@ -221,7 +220,6 @@ def extract_records(payload):
                 return value
 
     return []
-
 
 @st.cache_data(ttl=5, show_spinner=False)
 def load_dashboard_data():
@@ -292,7 +290,6 @@ def prepare_readings(records):
 
     return df
 
-
 def latest_value(df, column):
     """Return the latest available numeric value, or None."""
     if df.empty or column not in df.columns:
@@ -305,13 +302,11 @@ def latest_value(df, column):
 
     return float(values.iloc[-1])
 
-
 def display_metric(label, value, unit=""):
     if value is None:
         st.metric(label, "—")
     else:
         st.metric(label, f"{value:.2f}{unit}")
-
 
 def chart_or_empty(df, x, y, title, y_label=None):
     chart_data = df.dropna(subset=[x, y]).copy()
@@ -397,6 +392,8 @@ with st.sidebar:
 
     st.divider()
 
+    st.divider()
+
     if api_connected:
         st.caption("● Backend API: Connected")
     else:
@@ -406,6 +403,11 @@ with st.sidebar:
     st.caption("Automatic refresh: every 10 seconds")
     st.caption("Backend:")
     st.code(API_BASE_URL, language=None)
+
+# ============================================================
+# 7. HERO BANNER
+# IMPORTANT: unsafe_allow_html=True IS REQUIRED HERE.
+# ============================================================
 
 # ============================================================
 # 7. BRIDGEGUARD HERO BANNER - NATIVE STREAMLIT
@@ -485,6 +487,11 @@ if not api_connected:
         "The dashboard cannot currently retrieve all data from the API. "
         "The page will continue to refresh automatically."
     )
+
+# ============================================================
+# 9. COMMAND CENTER
+# ============================================================
+
 
 # ============================================================
 # 9. COMMAND CENTER - MAIN OVERVIEW
