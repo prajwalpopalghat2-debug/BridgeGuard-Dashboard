@@ -373,7 +373,6 @@ with st.sidebar:
 
 st.markdown("""
 <div class="hero">
-
     <div class="kicker">
         INTELLIGENT STRUCTURAL HEALTH MONITORING
     </div>
@@ -390,10 +389,8 @@ st.markdown("""
     <span class="pill">ESP32-S3 ARCHITECTURE</span>
     &nbsp;
     <span class="pill">AUTO REFRESH · 10 SEC</span>
-
 </div>
 """, unsafe_allow_html=True)
-
 # ============================================================
 # 8. API CONNECTION STATUS
 # ============================================================
