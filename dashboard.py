@@ -394,11 +394,14 @@ with st.sidebar:
 
     st.divider()
 
-    if api_connected:
-        st.success("API connection available")
-    else:
-        st.error("API connection issue")
+    st.divider()
 
+    if api_connected:
+        st.caption("● Backend API: Connected")
+    else:
+        st.caption("● Backend API: Disconnected")
+
+    st.caption("Refresh interval: 10 seconds")
     st.caption("Automatic refresh: every 10 seconds")
     st.caption("Backend:")
     st.code(API_BASE_URL, language=None)
@@ -408,22 +411,66 @@ with st.sidebar:
 # IMPORTANT: unsafe_allow_html=True IS REQUIRED HERE.
 # ============================================================
 
+# ============================================================
+# 7. BRIDGEGUARD HERO BANNER - NATIVE STREAMLIT
+# ============================================================
+
 st.markdown(
     """
-    <div class="hero">
-        <div class="kicker">
+    <style>
+    .hero-box {
+        background: linear-gradient(120deg, #14243A, #1E3A5F, #2563EB);
+        padding: 30px;
+        border-radius: 16px;
+        margin-bottom: 24px;
+    }
+
+    .hero-kicker {
+        color: #93C5FD;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 2px;
+    }
+
+    .hero-title {
+        color: white;
+        font-size: 34px;
+        font-weight: 800;
+        margin: 8px 0;
+    }
+
+    .hero-description {
+        color: #DBEAFE;
+        font-size: 14px;
+        margin-bottom: 15px;
+    }
+
+    .hero-tag {
+        display: inline-block;
+        background: rgba(255,255,255,0.15);
+        color: white;
+        border: 1px solid rgba(255,255,255,0.25);
+        border-radius: 20px;
+        padding: 6px 12px;
+        margin: 3px;
+        font-size: 10px;
+    }
+    </style>
+
+    <div class="hero-box">
+        <div class="hero-kicker">
             INTELLIGENT STRUCTURAL HEALTH MONITORING
         </div>
-
-        <h1>BridgeGuard Command Center</h1>
-
-        <p>
-            A unified view of vibration, motion,
-            environmental conditions and structural inspection.
-        </p>
-<span class="pill">FASTAPI DATA VIEW</span>
-        <span class="pill">ESP32-S3 ARCHITECTURE</span>
-        <span class="pill">AUTO REFRESH · 10 SEC</span>
+        <div class="hero-title">
+            BridgeGuard Command Center
+        </div>
+        <div class="hero-description">
+            Real-time monitoring of bridge vibration,
+            motion, environmental conditions and structural inspection.
+        </div>
+        <span class="hero-tag">ESP32-S3 SYSTEM</span>
+        <span class="hero-tag">FASTAPI + POSTGRESQL</span>
+        <span class="hero-tag">10 SECOND REFRESH</span>
     </div>
     """,
     unsafe_allow_html=True,
@@ -447,106 +494,135 @@ if not api_connected:
 # 9. COMMAND CENTER
 # ============================================================
 
+
+# ============================================================
+# 9. COMMAND CENTER - MAIN OVERVIEW
+# ============================================================
+
 if page == "Command Center":
 
-    st.markdown(
-        '<div class="section-heading">System Overview</div>',
-        unsafe_allow_html=True,
-    )
+    st.subheader("Bridge Health Overview")
 
-    metric_columns = st.columns(4)
+    # Latest sensor values
+    temperature = latest_value(history, "temperature")
+    humidity = latest_value(history, "humidity")
+    vibration = latest_value(history, "vibration")
+    strain = latest_value(history, "strain")
+    displacement = latest_value(history, "displacement")
 
-    with metric_columns[0]:
+    # Large sensor reading cards
+    st.markdown("### Live Sensor Readings")
+
+    c1, c2, c3, c4 = st.columns(4)
+
+    with c1:
+        display_metric("Temperature", temperature, " °C")
+
+    with c2:
+        display_metric("Humidity", humidity, " %")
+
+    with c3:
+        display_metric("Vibration", vibration)
+
+    with c4:
+        display_metric("Strain", strain)
+
+    c5, c6, c7, c8 = st.columns(4)
+
+    with c5:
+        display_metric("Displacement", displacement)
+
+    with c6:
         st.metric("Registered Bridges", len(bridges))
 
-    with metric_columns[1]:
+    with c7:
         st.metric("Registered Sensors", len(sensors))
 
-    with metric_columns[2]:
-        st.metric("Stored Readings", len(history))
+    with c8:
+        st.metric("Total Readings", len(history))
 
-    with metric_columns[3]:
-        if api_connected:
-            st.metric("Backend API", "Connected")
-        else:
-            st.metric("Backend API", "Unavailable")
+    st.divider()
 
-    st.markdown(
-        '<div class="section-heading">Latest Sensor Readings</div>',
-        unsafe_allow_html=True,
-    )
+    # Alerts section
+    st.markdown("### System Alerts")
+
+    alerts = []
+
+    if not api_connected:
+        alerts.append(("API CONNECTION ISSUE",
+                       "The dashboard could not retrieve all backend data."))
 
     if history.empty:
-        st.info(
-            "No sensor readings are available from the API yet. "
-            "Once the ESP32-S3 sends readings to FastAPI, "
-            "they will appear here."
-        )
-    else:
-        latest = history.iloc[-1]
+        alerts.append(("NO SENSOR READINGS",
+                       "Waiting for sensor readings from the ESP32-S3."))
 
-        cols = st.columns(4)
+    if not history.empty:
+        latest_time = history["reading_time"].dropna()
 
-        with cols[0]:
-            display_metric(
-                "Temperature",
-                latest_value(history, "temperature"),
-                " °C",
-            )
+        if latest_time.empty:
+            alerts.append(("READING TIME UNAVAILABLE",
+                           "The API readings do not contain valid timestamps."))
+        else:
+            latest_timestamp = latest_time.max()
+            current_time = pd.Timestamp.now(tz="UTC")
 
-        with cols[1]:
-            display_metric(
-                "Humidity",
-                latest_value(history, "humidity"),
-                " %",
-            )
+            age_seconds = (
+                current_time - latest_timestamp
+            ).total_seconds()
 
-        with cols[2]:
-            display_metric(
-                "Vibration",
-                latest_value(history, "vibration"),
-            )
+            if age_seconds > 60:
+                alerts.append(("NO RECENT SENSOR DATA",
+                               "The latest stored reading is more than 60 seconds old."))
 
-        with cols[3]:
-            display_metric(
-                "Strain",
-                latest_value(history, "strain"),
-            )
+    alerts.append(("CAMERA INTEGRATION PENDING",
+                   "OV5640 image capture and AI crack detection are not connected yet."))
 
+    # Large alert summary
+    alert_col1, alert_col2 = st.columns([1, 3])
+
+    with alert_col1:
+        st.metric("System Notices", len(alerts))
+
+    with alert_col2:
         st.caption(
-            "Values above are the latest values stored by the API. "
-            "They are not necessarily live until the ESP32-S3 is sending data."
+            "Software and connection notices. "
+            "These are not engineering safety warnings."
         )
 
-    st.markdown(
-        '<div class="section-heading">Sensor Trends</div>',
-        unsafe_allow_html=True,
-    )
+    for alert_title, alert_message in alerts:
+        st.warning(f"**{alert_title}** — {alert_message}")
 
-    left, right = st.columns(2)
+    if not alerts:
+        st.success("No software or connection notices.")
 
-    with left:
+    st.divider()
+
+    # Trend charts
+    st.markdown("### Sensor Performance Trends")
+
+    chart_col1, chart_col2 = st.columns(2)
+
+    with chart_col1:
         chart_or_empty(
             history,
             "reading_time",
             "temperature",
-            "Temperature History",
+            "Temperature Monitoring",
             "Temperature (°C)",
         )
 
-    with right:
+    with chart_col2:
         chart_or_empty(
             history,
             "reading_time",
             "vibration",
-            "Vibration History",
+            "Vibration Monitoring",
             "Vibration (API units)",
         )
 
-    st.markdown(
-        '<div class="section-heading">Registered Bridges</div>',
-        unsafe_allow_html=True,
-    )
+    st.divider()
+
+    st.markdown("### Bridge Information")
 
     if bridges:
         st.dataframe(
@@ -555,7 +631,7 @@ if page == "Command Center":
             hide_index=True,
         )
     else:
-        st.info("No bridge records were returned by the API.")
+        st.info("No bridge information is currently available.")
 
 # ============================================================
 # 10. SENSOR INTELLIGENCE
