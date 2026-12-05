@@ -179,10 +179,10 @@ with st.sidebar:
     st.markdown("**MONITORING ASSETS**")
     st.write("🌉 Bridge Test-01")
     st.write("📡 ESP32-S3 Gateway")
-    st.write("🟢 Preview service active")
-    st.divider()
-    st.caption("BUILD 1.0 · API/database integration pending")
-
+st.write("🟢 FastAPI connection" if api_connected else "🔴 API disconnected")
+st.write(f"🌉 Bridges: {len(bridges)}")
+st.write(f"📡 Sensors: {len(sensors)}")
+st.caption("BUILD 2.0 · LIVE API INTEGRATION")
 st.markdown("""
 <div class="hero">
  <div class="kicker">INTELLIGENT STRUCTURAL HEALTH MONITORING</div>
@@ -191,8 +191,18 @@ st.markdown("""
  <span class="pill">● SYSTEM PREVIEW</span> &nbsp; <span class="pill">ESP32-S3 ARCHITECTURE</span> &nbsp; <span class="pill">AUTO REFRESH · 10 SEC</span>
 </div>
 """,unsafe_allow_html=True)
-st.info("PREVIEW MODE: All readings are simulated demonstration values, not live ESP32 readings. FastAPI and database integration will be added later.")
+if api_connected:
+    st.success(
+        f"LIVE API CONNECTED · {len(bridges)} bridge(s) · "
+        f"{len(sensors)} sensor(s) · "
+        f"{len(api_readings)} stored reading(s)"
+    )
+else:
+    st.error(f"FastAPI connection failed: {api_error}")
 
+if history.empty:
+    st.warning("API is reachable, but no sensor readings are available yet.")
+    st.stop()
 def style_chart(fig,height=340):
     fig.update_layout(height=height,paper_bgcolor="white",plot_bgcolor="white",
         font=dict(family="DM Sans",color=NAVY,size=11),margin=dict(l=12,r=12,t=48,b=12),
@@ -203,11 +213,28 @@ def style_chart(fig,height=340):
 
 if page=="Command Center":
     st.markdown('<div class="section">Live system snapshot</div>',unsafe_allow_html=True)
-    metrics=[
-        ("AIR TEMPERATURE",f"{latest['Temperature (°C)']:.1f} °C","DHT22 · Environmental"),
-        ("RELATIVE HUMIDITY",f"{latest['Humidity (%)']:.1f} %","DHT22 · Environmental"),
-        ("VIBRATION LEVEL",f"{vib:.2f}",f"SM111 Piezo · {state}"),
-        ("STRUCTURAL STATUS",state,"Preliminary vibration indicator")]
+  metrics = [
+    (
+        "AIR TEMPERATURE",
+        f"{temperature:.1f} °C" if pd.notna(temperature) else "N/A",
+        "DHT22 · API reading"
+    ),
+    (
+        "RELATIVE HUMIDITY",
+        f"{humidity:.1f} %" if pd.notna(humidity) else "N/A",
+        "DHT22 · API reading"
+    ),
+    (
+        "VIBRATION LEVEL",
+        f"{vib:.3f}" if vib is not None else "N/A",
+        f"Piezo · {state}"
+    ),
+    (
+        "STRUCTURAL STATUS",
+        state,
+        "Preliminary indicator only"
+    )
+]
     cols=st.columns(4)
     for col,(label,value,foot) in zip(cols,metrics):
         col.markdown(f'<div class="metric"><div class="label">{label}</div><div class="value">{value}</div><div class="foot">{foot}</div></div>',unsafe_allow_html=True)
@@ -228,9 +255,17 @@ if page=="Command Center":
         st.markdown('<div class="section">Environmental profile</div>',unsafe_allow_html=True)
         env=history[["Timestamp","Temperature (°C)","Humidity (%)"]].melt(id_vars="Timestamp",var_name="Metric",value_name="Reading")
         st.plotly_chart(style_chart(px.line(env,x="Timestamp",y="Reading",color="Metric")),use_container_width=True)
-    with b:
-        st.markdown('<div class="section">Monitoring status</div>',unsafe_allow_html=True)
-        st.markdown(f'<div class="metric"><b>Vibration indicator:</b> <span style="color:{state_color};font-weight:800">{state}</span></div>',unsafe_allow_html=True)
+  with b:
+    st.markdown(
+        '<div class="section">MPU6050 · 3-axis acceleration</div>',
+        unsafe_allow_html=True
+    )
+
+    st.info(
+        "MPU6050 acceleration is not yet available from the "
+        "FastAPI sensor-data endpoint. We will add it during "
+        "the ESP32-S3 integration."
+    )
         st.write("🟢 MPU6050 · Motion")
         st.write("🟢 SM111 · Vibration")
         st.write("🟢 DHT22 · Environment")
