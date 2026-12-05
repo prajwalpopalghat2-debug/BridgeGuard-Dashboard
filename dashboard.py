@@ -1,11 +1,11 @@
 
 import os
-from datetime import datetime, timezone
-
 import pandas as pd
 import plotly.express as px
 import requests
 import streamlit as st
+import streamlit.components.v1 as components
+
 from streamlit_autorefresh import st_autorefresh
 
 # =========================================================
@@ -24,88 +24,67 @@ API_BASE_URL = os.getenv(
     "https://bridgeguard-api-nw07.onrender.com"
 ).rstrip("/")
 
-REFRESH_INTERVAL_MS = 10_000
+REFRESH_INTERVAL_MS = 10000
 
 NAVY = "#14243A"
 BLUE = "#2563EB"
 TEAL = "#0D9488"
 AMBER = "#D97706"
 RED = "#DC2626"
-LIGHT_BG = "#F4F7FB"
 
 # =========================================================
-# 2. CUSTOM CSS
+# 2. DASHBOARD CSS
 # =========================================================
 
 st.markdown(
     """
     <style>
     .stApp {
-        background-color: #F4F7FB;
+        background: #F4F7FB;
     }
 
     [data-testid="stSidebar"] {
-        background-color: #14243A;
+        background: #14243A;
     }
 
     [data-testid="stSidebar"] * {
-        color: #FFFFFF;
-    }
-
-    .hero {
-        background: linear-gradient(115deg, #14243A 0%, #1E3A5F 65%, #2563EB 100%);
-        padding: 30px 34px;
-        border-radius: 18px;
-        margin-bottom: 24px;
         color: white;
-        box-shadow: 0 8px 24px rgba(20, 36, 58, 0.14);
     }
 
-    .hero-kicker {
-        color: #9CC5FF;
-        font-size: 11px;
-        font-weight: 700;
-        letter-spacing: 2px;
-        margin-bottom: 10px;
-    }
-
-    .hero-title {
-        color: #FFFFFF;
-        font-size: 34px;
-        font-weight: 800;
-        margin: 0 0 10px 0;
-        line-height: 1.2;
-    }
-
-    .hero-description {
-        color: #D9E5F5;
-        font-size: 15px;
-        margin-bottom: 20px;
-        line-height: 1.6;
-    }
-
-    .hero-pill {
-        display: inline-block;
-        padding: 7px 12px;
-        margin: 3px 6px 3px 0;
-        border: 1px solid rgba(255,255,255,0.28);
-        border-radius: 20px;
-        color: #FFFFFF;
-        font-size: 11px;
-        font-weight: 600;
-        background: rgba(255,255,255,0.10);
+    .block-container {
+        padding-top: 1.5rem;
+        padding-bottom: 2rem;
     }
 
     .section-heading {
         color: #14243A;
         font-size: 21px;
         font-weight: 750;
-        margin-top: 12px;
-        margin-bottom: 14px;
+        margin-top: 15px;
+        margin-bottom: 15px;
+    }
+
+    div[data-testid="stMetric"] {
+        background: white;
+        border: 1px solid #E6EBF2;
+        padding: 17px;
+        border-radius: 13px;
+        box-shadow: 0 2px 8px rgba(20,36,58,0.04);
+    }
+
+    div[data-testid="stMetricLabel"] {
+        color: #64748B;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    div[data-testid="stMetricValue"] {
+        color: #14243A;
+        font-weight: 750;
     }
 
     .alert-card {
-        background: #FFFFFF;
+        background: white;
         border-left: 5px solid #D97706;
         padding: 15px 18px;
         border-radius: 10px;
@@ -133,39 +112,6 @@ st.markdown(
         font-size: 13px;
     }
 
-    .small-muted {
-        color: #7B8797;
-        font-size: 12px;
-    }
-
-    div[data-testid="stMetric"] {
-        background: #FFFFFF;
-        border: 1px solid #E6EBF2;
-        padding: 17px 18px;
-        border-radius: 13px;
-        box-shadow: 0 2px 8px rgba(20,36,58,0.04);
-    }
-
-    div[data-testid="stMetricLabel"] {
-        color: #64748B;
-        font-size: 13px;
-        font-weight: 600;
-    }
-
-    div[data-testid="stMetricValue"] {
-        color: #14243A;
-        font-weight: 750;
-    }
-
-    div[data-testid="stMetricDelta"] {
-        font-size: 11px;
-    }
-
-    .block-container {
-        padding-top: 1.5rem;
-        padding-bottom: 2rem;
-    }
-
     footer {
         visibility: hidden;
     }
@@ -175,46 +121,167 @@ st.markdown(
 )
 
 # =========================================================
-# 3. AUTOMATIC REFRESH
+# 3. AUTO REFRESH
 # =========================================================
 
 st_autorefresh(
     interval=REFRESH_INTERVAL_MS,
-    key="bridgeguard_auto_refresh"
+    key="bridgeguard_refresh"
 )
 
 # =========================================================
-# 4. API FUNCTIONS
+# 4. HERO BANNER
+# IMPORTANT:
+# This uses components.html(), NOT st.markdown().
+# The HTML is rendered in its own component.
+# =========================================================
+
+hero_html = """
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+html, body {
+    margin: 0;
+    padding: 0;
+    font-family: Arial, Helvetica, sans-serif;
+    background: transparent;
+}
+
+.hero {
+    width: 100%;
+    min-height: 205px;
+    padding: 27px 32px;
+    border-radius: 17px;
+    background: linear-gradient(
+        115deg,
+        #14243A 0%,
+        #1E3A5F 65%,
+        #2563EB 100%
+    );
+    color: white;
+    box-shadow: 0 8px 24px rgba(20,36,58,0.14);
+}
+
+.kicker {
+    color: #9CC5FF;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    margin-bottom: 12px;
+}
+
+h1 {
+    color: #FFFFFF;
+    font-size: 34px;
+    font-weight: 800;
+    margin: 0 0 10px 0;
+    line-height: 1.2;
+}
+
+.description {
+    color: #D9E5F5;
+    font-size: 14px;
+    line-height: 1.6;
+    margin: 0 0 18px 0;
+}
+
+.pill {
+    display: inline-block;
+    padding: 7px 12px;
+    margin: 3px 6px 3px 0;
+    border: 1px solid rgba(255,255,255,0.28);
+    border-radius: 20px;
+    color: #FFFFFF;
+    font-size: 10px;
+    font-weight: 700;
+    background: rgba(255,255,255,0.10);
+}
+
+@media (max-width: 600px) {
+    .hero {
+        padding: 23px 20px;
+    }
+
+    h1 {
+        font-size: 27px;
+    }
+
+    .pill {
+        margin-bottom: 5px;
+    }
+}
+</style>
+</head>
+
+<body>
+    <div class="hero">
+
+        <div class="kicker">
+            INTELLIGENT STRUCTURAL HEALTH MONITORING
+        </div>
+
+        <h1>BridgeGuard Command Center</h1>
+
+        <p class="description">
+            A unified view of vibration, motion,
+            environmental conditions and structural inspection.
+        </p>
+
+        <span class="pill">ESP32-S3 SYSTEM</span>
+        <span class="pill">FASTAPI + POSTGRESQL</span>
+        <span class="pill">STRUCTURAL MONITORING</span>
+
+    </div>
+</body>
+</html>
+"""
+
+# This is the important rendering change.
+components.html(
+    hero_html,
+    height=225,
+    scrolling=False
+)
+
+# =========================================================
+# 5. API FUNCTIONS
 # =========================================================
 
 def api_get(endpoint):
-    """Fetch data from the BridgeGuard FastAPI backend."""
-
-    url = f"{API_BASE_URL}{endpoint}"
 
     try:
-        response = requests.get(url, timeout=35)
+        response = requests.get(
+            f"{API_BASE_URL}{endpoint}",
+            timeout=35
+        )
+
         response.raise_for_status()
 
         return response.json(), None
 
     except requests.exceptions.Timeout:
-        return None, "The backend request timed out."
+        return None, "Backend request timed out."
 
     except requests.exceptions.ConnectionError:
-        return None, "Could not connect to the backend."
+        return None, "Could not connect to backend."
 
     except requests.exceptions.HTTPError as error:
-        return None, f"Backend HTTP error: {error}"
+        return None, f"HTTP error: {error}"
 
     except requests.exceptions.RequestException as error:
-        return None, f"API request failed: {error}"
+        return None, f"API error: {error}"
 
     except ValueError:
-        return None, "The backend returned invalid JSON."
+        return None, "Invalid JSON returned by backend."
 
 def extract_records(payload):
-    """Handle API responses returned as lists or wrapped objects."""
 
     if payload is None:
         return []
@@ -223,6 +290,7 @@ def extract_records(payload):
         return payload
 
     if isinstance(payload, dict):
+
         for key in [
             "data",
             "items",
@@ -232,12 +300,12 @@ def extract_records(payload):
             "bridges",
             "sensors"
         ]:
+
             value = payload.get(key)
 
             if isinstance(value, list):
                 return value
 
-        # Handle a single record response.
         if any(
             key in payload
             for key in [
@@ -254,22 +322,22 @@ def extract_records(payload):
 
 @st.cache_data(ttl=5, show_spinner=False)
 def load_dashboard_data():
-    """Load all dashboard information from FastAPI."""
 
-    bridges_payload, bridges_error = api_get(
+    bridges_data, bridges_error = api_get(
         "/api/v1/bridges"
     )
 
-    sensors_payload, sensors_error = api_get(
+    sensors_data, sensors_error = api_get(
         "/api/v1/sensors"
     )
 
-    readings_payload, readings_error = api_get(
+    readings_data, readings_error = api_get(
         "/api/v1/sensor-data?limit=150"
     )
 
     errors = [
-        error for error in [
+        error
+        for error in [
             bridges_error,
             sensors_error,
             readings_error
@@ -277,30 +345,25 @@ def load_dashboard_data():
         if error
     ]
 
-    api_connected = (
+    connected = (
         bridges_error is None
         and sensors_error is None
         and readings_error is None
     )
 
-    bridges = extract_records(bridges_payload)
-    sensors = extract_records(sensors_payload)
-    readings = extract_records(readings_payload)
-
     return (
-        bridges,
-        sensors,
-        readings,
-        api_connected,
+        extract_records(bridges_data),
+        extract_records(sensors_data),
+        extract_records(readings_data),
+        connected,
         errors
     )
 
 # =========================================================
-# 5. DATA PREPARATION
+# 6. DATA PREPARATION
 # =========================================================
 
 def prepare_readings(records):
-    """Convert API readings into a clean DataFrame."""
 
     columns = [
         "sensor_id",
@@ -316,18 +379,19 @@ def prepare_readings(records):
 
     df = pd.DataFrame(records)
 
-    # Strain is intentionally excluded from the dashboard.
+    # Completely exclude strain.
     if "strain" in df.columns:
-        df = df.drop(columns=["strain"])
+        df.drop(columns=["strain"], inplace=True)
 
-    # Find the timestamp field returned by the backend.
     if "reading_time" not in df.columns:
+
         for candidate in [
             "recorded_at",
             "created_at",
             "timestamp",
             "date"
         ]:
+
             if candidate in df.columns:
                 df["reading_time"] = df[candidate]
                 break
@@ -335,8 +399,8 @@ def prepare_readings(records):
     if "reading_time" not in df.columns:
         df["reading_time"] = pd.NaT
 
-    # Add missing dashboard fields.
     for column in columns:
+
         if column not in df.columns:
             df[column] = None
 
@@ -346,14 +410,13 @@ def prepare_readings(records):
         utc=True
     )
 
-    numeric_columns = [
+    for column in [
         "temperature",
         "humidity",
         "vibration",
         "displacement"
-    ]
+    ]:
 
-    for column in numeric_columns:
         df[column] = pd.to_numeric(
             df[column],
             errors="coerce"
@@ -368,37 +431,53 @@ def prepare_readings(records):
     return df.reset_index(drop=True)
 
 def latest_value(df, column):
-    """Get the latest available value for a column."""
 
     if df.empty or column not in df.columns:
         return None
 
-    valid = df[column].dropna()
+    values = df[column].dropna()
 
-    if valid.empty:
+    if values.empty:
         return None
 
-    return valid.iloc[-1]
+    return values.iloc[-1]
 
 def format_metric(value, suffix="", decimals=2):
+
     if value is None or pd.isna(value):
         return "NO DATA"
 
     return f"{value:.{decimals}f}{suffix}"
 
-def latest_reading_time(df):
-    if df.empty or "reading_time" not in df.columns:
-        return None
+def section(title):
 
-    valid = df["reading_time"].dropna()
+    st.markdown(
+        f'<div class="section-heading">{title}</div>',
+        unsafe_allow_html=True
+    )
 
-    if valid.empty:
-        return None
+def show_alert(title, description, level="warning"):
 
-    return valid.iloc[-1]
+    css_class = "alert-card"
+
+    if level == "danger":
+        css_class += " danger"
+
+    elif level == "success":
+        css_class += " success"
+
+    st.markdown(
+        f"""
+        <div class="{css_class}">
+            <div class="alert-title">{title}</div>
+            <div class="alert-description">{description}</div>
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
 
 # =========================================================
-# 6. LOAD DATA
+# 7. LOAD BACKEND DATA
 # =========================================================
 
 (
@@ -416,21 +495,19 @@ humidity = latest_value(history, "humidity")
 vibration = latest_value(history, "vibration")
 displacement = latest_value(history, "displacement")
 
-last_reading = latest_reading_time(history)
-
 # =========================================================
-# 7. SIDEBAR
+# 8. SIDEBAR
 # =========================================================
 
 with st.sidebar:
 
     st.markdown(
         """
-        <div style="padding: 10px 0 20px 0;">
-            <div style="font-size: 25px; font-weight: 800;">
+        <div style="padding:10px 0 20px 0;">
+            <div style="font-size:25px;font-weight:800;">
                 🌉 BridgeGuard
             </div>
-            <div style="font-size: 11px; color: #B8C7D9;">
+            <div style="font-size:10px;color:#B8C7D9;">
                 STRUCTURAL MONITORING PLATFORM
             </div>
         </div>
@@ -453,82 +530,25 @@ with st.sidebar:
 
     st.markdown("---")
 
-    # API status deliberately kept small.
     if api_connected:
         st.caption("● API Connected")
     else:
         st.caption("● API Connection Issue")
 
-    st.caption("Backend")
+    st.caption("Backend URL")
     st.code(API_BASE_URL, language=None)
 
     st.markdown("---")
-
-    st.caption("BridgeGuard | Development Build")
-
-# =========================================================
-# 8. HERO BANNER
-# IMPORTANT: Keep this as ONE st.markdown call.
-# Do not use st.write(), st.code(), or a code fence here.
-# =========================================================
-
-st.markdown(
-    """
-    <div class="hero">
-        <div class="hero-kicker">
-            INTELLIGENT STRUCTURAL HEALTH MONITORING
-        </div>
-
-        <div class="hero-title">
-            BridgeGuard Command Center
-        </div>
-
-        <div class="hero-description">
-            A unified view of vibration, motion,
-            environmental conditions and structural inspection.
-        </div>
-
-        <span class="hero-pill">ESP32-S3 SYSTEM</span>
-        <span class="hero-pill">FASTAPI + POSTGRESQL</span>
-        <span class="hero-pill">STRUCTURAL MONITORING</span>
-    </div>
-    """,
-    unsafe_allow_html=True
-)
+    st.caption("BridgeGuard Development Build")
 
 # =========================================================
 # 9. COMMAND CENTER
 # =========================================================
 
-def show_section_heading(title):
-    st.markdown(
-        f'<div class="section-heading">{title}</div>',
-        unsafe_allow_html=True
-    )
-
-def show_alert(title, description, level="warning"):
-    css_class = "alert-card"
-
-    if level == "danger":
-        css_class += " danger"
-    elif level == "success":
-        css_class += " success"
-
-    st.markdown(
-        f"""
-        <div class="{css_class}">
-            <div class="alert-title">{title}</div>
-            <div class="alert-description">{description}</div>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-
 if page == "Command Center":
 
-    show_section_heading("Live Sensor Readings")
+    section("Live Sensor Readings")
 
-    # Prominent sensor readings.
     c1, c2, c3, c4 = st.columns(4)
 
     with c1:
@@ -555,10 +575,7 @@ if page == "Command Center":
             format_metric(displacement)
         )
 
-    st.markdown("")
-
-    # Summary cards.
-    show_section_heading("System Overview")
+    section("System Overview")
 
     s1, s2, s3 = st.columns(3)
 
@@ -571,65 +588,76 @@ if page == "Command Center":
     with s3:
         st.metric("Available Readings", len(history))
 
-    st.markdown("")
-
-    # Alerts.
-    show_section_heading("Alerts & Notifications")
+    section("Alerts & Notifications")
 
     if not api_connected:
+
         show_alert(
             "Backend Connection Issue",
-            "One or more API endpoints could not be reached. "
-            "Check the backend service and its database connection.",
+            "One or more API endpoints could not be reached.",
             "danger"
         )
 
     if history.empty:
+
         show_alert(
             "No Sensor Readings Available",
             "The API did not return sensor records. "
-            "No simulated readings are being displayed.",
+            "No simulated readings are displayed.",
             "warning"
         )
 
-    elif last_reading is not None:
-        now = pd.Timestamp.now(tz="UTC")
-        age_seconds = (now - last_reading).total_seconds()
+    else:
 
-        if age_seconds > 60:
-            show_alert(
-                "Sensor Data May Be Outdated",
-                f"The latest available reading is approximately "
-                f"{int(age_seconds)} seconds old.",
-                "warning"
-            )
-        else:
-            show_alert(
-                "Sensor Data Received",
-                "The API has returned a recent sensor reading.",
-                "success"
-            )
+        valid_times = history["reading_time"].dropna()
+
+        if not valid_times.empty:
+
+            last_reading = valid_times.iloc[-1]
+
+            age_seconds = (
+                pd.Timestamp.now(tz="UTC") - last_reading
+            ).total_seconds()
+
+            if age_seconds > 60:
+
+                show_alert(
+                    "Sensor Data May Be Outdated",
+                    f"The latest reading is approximately "
+                    f"{int(age_seconds)} seconds old.",
+                    "warning"
+                )
+
+            else:
+
+                show_alert(
+                    "Sensor Data Received",
+                    "The API returned a recent sensor reading.",
+                    "success"
+                )
 
     show_alert(
         "Camera Integration Pending",
-        "OV5640 camera integration and AI-based crack detection "
+        "OV5640 camera integration and AI crack detection "
         "are still under development.",
         "warning"
     )
 
-    st.markdown("")
-
-    # Charts.
-    show_section_heading("Sensor Trends")
+    section("Sensor Trends")
 
     chart1, chart2 = st.columns(2)
 
     with chart1:
+
         st.markdown("**Temperature History**")
 
-        if not history.empty and history["temperature"].notna().any():
+        if (
+            not history.empty
+            and history["temperature"].notna().any()
+        ):
+
             chart_data = history.dropna(
-                subset=["temperature"]
+                subset=["temperature", "reading_time"]
             )
 
             fig = px.line(
@@ -645,22 +673,29 @@ if page == "Command Center":
 
             fig.update_layout(
                 height=310,
-                margin=dict(l=10, r=10, t=20, b=10),
                 plot_bgcolor="white",
                 paper_bgcolor="white"
             )
 
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(
+                fig,
+                use_container_width=True
+            )
 
         else:
             st.info("Temperature history is not available.")
 
     with chart2:
+
         st.markdown("**Vibration History**")
 
-        if not history.empty and history["vibration"].notna().any():
+        if (
+            not history.empty
+            and history["vibration"].notna().any()
+        ):
+
             chart_data = history.dropna(
-                subset=["vibration"]
+                subset=["vibration", "reading_time"]
             )
 
             fig = px.line(
@@ -676,28 +711,30 @@ if page == "Command Center":
 
             fig.update_layout(
                 height=310,
-                margin=dict(l=10, r=10, t=20, b=10),
                 plot_bgcolor="white",
                 paper_bgcolor="white"
             )
 
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(
+                fig,
+                use_container_width=True
+            )
 
         else:
             st.info("Vibration history is not available.")
 
-    # Bridge information.
-    show_section_heading("Bridge Information")
+    section("Bridge Information")
 
     if bridges:
-        bridge_df = pd.DataFrame(bridges)
+
         st.dataframe(
-            bridge_df,
+            pd.DataFrame(bridges),
             use_container_width=True,
             hide_index=True
         )
+
     else:
-        st.info("No bridge records were returned by the API.")
+        st.info("No bridge records returned by the API.")
 
 # =========================================================
 # 10. SENSOR INTELLIGENCE
@@ -705,7 +742,7 @@ if page == "Command Center":
 
 elif page == "Sensor Intelligence":
 
-    show_section_heading("Sensor Intelligence")
+    section("Sensor Intelligence")
 
     st.caption(
         "Historical readings received from the BridgeGuard API."
@@ -721,17 +758,20 @@ elif page == "Sensor Intelligence":
         ]
     )
 
-    channel_labels = {
+    labels = {
         "temperature": "Temperature (°C)",
         "humidity": "Humidity (%)",
         "vibration": "Vibration (API units)",
         "displacement": "Displacement (API units)"
     }
 
-    if not history.empty and history[channel].notna().any():
+    if (
+        not history.empty
+        and history[channel].notna().any()
+    ):
 
         chart_data = history.dropna(
-            subset=[channel]
+            subset=[channel, "reading_time"]
         )
 
         fig = px.line(
@@ -739,10 +779,10 @@ elif page == "Sensor Intelligence":
             x="reading_time",
             y=channel,
             markers=True,
-            title=channel_labels[channel],
+            title=labels[channel],
             labels={
                 "reading_time": "Time",
-                channel: channel_labels[channel]
+                channel: labels[channel]
             }
         )
 
@@ -771,19 +811,21 @@ elif page == "Sensor Intelligence":
         )
 
     else:
+
         st.info(
             f"No {channel} readings are currently available."
         )
 
-    st.markdown("---")
-    show_section_heading("Registered Sensors")
+    section("Registered Sensors")
 
     if sensors:
+
         st.dataframe(
             pd.DataFrame(sensors),
             use_container_width=True,
             hide_index=True
         )
+
     else:
         st.info("No sensor records are available.")
 
@@ -793,7 +835,7 @@ elif page == "Sensor Intelligence":
 
 elif page == "Environment":
 
-    show_section_heading("Environmental Monitoring")
+    section("Environmental Monitoring")
 
     e1, e2 = st.columns(2)
 
@@ -810,22 +852,18 @@ elif page == "Environment":
         )
 
     if not history.empty:
-        st.markdown("**Environmental History**")
 
-        environment_columns = [
-            "reading_time",
-            "temperature",
-            "humidity"
-        ]
+        section("Environmental History")
 
         environment_data = history[
-            environment_columns
+            ["reading_time", "temperature", "humidity"]
         ].dropna(
-            how="all",
-            subset=["temperature", "humidity"]
+            subset=["temperature", "humidity"],
+            how="all"
         )
 
         if not environment_data.empty:
+
             st.dataframe(
                 environment_data.sort_values(
                     "reading_time",
@@ -834,6 +872,7 @@ elif page == "Environment":
                 use_container_width=True,
                 hide_index=True
             )
+
         else:
             st.info("No environmental readings are available.")
 
@@ -846,11 +885,9 @@ elif page == "Environment":
 
 elif page == "Crack Detection":
 
-    show_section_heading("AI-Based Crack Detection")
+    section("AI-Based Crack Detection")
 
-    st.info(
-        "Camera integration is currently pending."
-    )
+    st.info("Camera integration is currently pending.")
 
     st.markdown(
         """
@@ -866,15 +903,13 @@ elif page == "Crack Detection":
 
     st.markdown("---")
 
-    st.metric(
-        "Camera Integration",
-        "Pending"
-    )
+    c1, c2 = st.columns(2)
 
-    st.metric(
-        "AI Crack Classification",
-        "Pending"
-    )
+    with c1:
+        st.metric("Camera Integration", "Pending")
+
+    with c2:
+        st.metric("AI Crack Classification", "Pending")
 
 # =========================================================
 # 13. REPORTS & ALERTS
@@ -882,38 +917,36 @@ elif page == "Crack Detection":
 
 elif page == "Reports & Alerts":
 
-    show_section_heading("Reports & Alerts")
-
-    st.caption(
-        "API connection information is available in the sidebar."
-    )
+    section("Reports & Alerts")
 
     if api_errors:
+
         for error in api_errors:
+
             show_alert(
                 "API Error",
                 error,
                 "danger"
             )
+
     else:
+
         show_alert(
             "API Requests Successful",
-            "The dashboard successfully retrieved data from all configured endpoints.",
+            "The dashboard retrieved data from all configured endpoints.",
             "success"
         )
 
-    st.markdown("---")
-
-    show_section_heading("Sensor Data Export")
+    section("Sensor Data Export")
 
     if not history.empty:
 
         export_df = history.copy()
 
-        # Ensure strain is never included in exported data.
         if "strain" in export_df.columns:
-            export_df = export_df.drop(
-                columns=["strain"]
+            export_df.drop(
+                columns=["strain"],
+                inplace=True
             )
 
         csv_data = export_df.to_csv(
@@ -937,7 +970,10 @@ elif page == "Reports & Alerts":
         )
 
     else:
-        st.info("There is no sensor history available to export.")
+
+        st.info(
+            "There is no sensor history available to export."
+        )
 
 # =========================================================
 # 14. FOOTER
