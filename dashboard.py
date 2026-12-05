@@ -1,4 +1,5 @@
 import streamlit as st
+import requests
 import pandas as pd
 import numpy as np
 import plotly.express as px
@@ -34,18 +35,123 @@ div[data-testid="stMetric"]{{background:white;border:1px solid #E5EAF1;padding:1
 </style>
 """, unsafe_allow_html=True)
 
-if "history" not in st.session_state:
-    rng=np.random.default_rng(27)
-    times=[datetime.now()-timedelta(minutes=5*i) for i in range(35,-1,-1)]
-    st.session_state.history=pd.DataFrame({
-        "Timestamp":times,
-        "Temperature (°C)":np.clip(rng.normal(30.2,1.4,36),25,37),
-        "Humidity (%)":np.clip(rng.normal(64,6,36),40,82),
-        "Vibration (units)":np.clip(rng.normal(2,.45,36),.5,4.3),
-        "Acceleration X (g)":rng.normal(.015,.035,36),
-        "Acceleration Y (g)":rng.normal(.008,.035,36),
-        "Acceleration Z (g)":rng.normal(1,.03,36),
+
+# ============================================================
+# BRIDGEGUARD LIVE API INTEGRATION
+# ============================================================
+
+API_BASE_URL = "https://bridgeguard-api-nw07.onrender.com"
+
+@st.cache_data(ttl=5)
+def fetch_bridgeguard_data():
+    """Fetch bridge, sensor and reading data from FastAPI."""
+
+    bridges_response = requests.get(
+        f"{API_BASE_URL}/api/v1/bridges",
+        timeout=20
+    )
+    bridges_response.raise_for_status()
+
+    sensors_response = requests.get(
+        f"{API_BASE_URL}/api/v1/sensors",
+        timeout=20
+    )
+    sensors_response.raise_for_status()
+
+    readings_response = requests.get(
+        f"{API_BASE_URL}/api/v1/sensor-data",
+        params={"limit": 150},
+        timeout=20
+    )
+    readings_response.raise_for_status()
+
+    return (
+        bridges_response.json(),
+        sensors_response.json(),
+        readings_response.json()
+    )
+
+try:
+    bridges, sensors, api_readings = fetch_bridgeguard_data()
+    api_connected = True
+    api_error = None
+
+except requests.RequestException as error:
+    bridges, sensors, api_readings = [], [], []
+    api_connected = False
+    api_error = str(error)
+
+# Convert API readings into dashboard format
+if api_readings:
+    history = pd.DataFrame(api_readings)
+
+    history["Timestamp"] = pd.to_datetime(
+        history["reading_time"],
+        errors="coerce"
+    )
+
+    history = history.rename(columns={
+        "temperature": "Temperature (°C)",
+        "humidity": "Humidity (%)",
+        "vibration": "Vibration (units)",
+        "strain": "Strain",
+        "displacement": "Displacement"
     })
+
+    # MPU6050 acceleration is not yet provided by the API.
+    history["Acceleration X (g)"] = np.nan
+    history["Acceleration Y (g)"] = np.nan
+    history["Acceleration Z (g)"] = np.nan
+
+    history = history.sort_values("Timestamp").reset_index(drop=True)
+
+else:
+    history = pd.DataFrame(columns=[
+        "Timestamp",
+        "Temperature (°C)",
+        "Humidity (%)",
+        "Vibration (units)",
+        "Strain",
+        "Displacement",
+        "Acceleration X (g)",
+        "Acceleration Y (g)",
+        "Acceleration Z (g)"
+    ])
+
+# Current reading and preliminary indicator
+if not history.empty:
+    latest = history.iloc[-1]
+
+    temperature = latest.get("Temperature (°C)")
+    humidity = latest.get("Humidity (%)")
+    vibration = latest.get("Vibration (units)")
+
+    vib = (
+        float(vibration)
+        if pd.notna(vibration)
+        else None
+    )
+
+    if vib is None:
+        state = "NO DATA"
+        state_color = MUTED
+    elif vib >= 3.8:
+        state = "HIGH"
+        state_color = RED
+    elif vib >= 2.8:
+        state = "MODERATE"
+        state_color = AMBER
+    else:
+        state = "NORMAL"
+        state_color = TEAL
+
+else:
+    latest = None
+    temperature = None
+    humidity = None
+    vib = None
+    state = "NO DATA"
+    state_color = MUTED
 
 rng=np.random.default_rng()
 new=pd.DataFrame([{
