@@ -499,6 +499,11 @@ displacement = latest_value(history, "displacement")
 # 8. SIDEBAR
 # =========================================================
 
+
+# =========================================================
+# 8. SIDEBAR
+# =========================================================
+
 with st.sidebar:
 
     st.markdown(
@@ -514,6 +519,34 @@ with st.sidebar:
         """,
         unsafe_allow_html=True
     )
+
+    st.markdown("---")
+
+    page = st.radio(
+        "NAVIGATION",
+        [
+            "Command Center",
+            "Sensor Intelligence",
+            "Environment",
+            "Risk Prediction",
+            "Crack Detection",
+            "Reports & Alerts"
+        ]
+    )
+
+    st.markdown("---")
+
+    if api_connected:
+        st.caption("● API Connected")
+    else:
+        st.caption("● API Connection Issue")
+
+    st.caption("Backend URL")
+    st.code(API_BASE_URL, language=None)
+
+    st.markdown("---")
+    st.caption("BridgeGuard Development Build")
+
 
     st.markdown("---")
 
