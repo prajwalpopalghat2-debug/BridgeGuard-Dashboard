@@ -517,16 +517,17 @@ with st.sidebar:
 
     st.markdown("---")
 
-    page = st.radio(
-        "NAVIGATION",
-        [
-            "Command Center",
-            "Sensor Intelligence",
-            "Environment",
-            "Crack Detection",
-            "Reports & Alerts"
-        ]
-    )
+  page = st.radio(
+    "NAVIGATION",
+    [
+        "Command Center",
+        "Sensor Intelligence",
+        "Environment",
+        "Risk Prediction",
+        "Crack Detection",
+        "Reports & Alerts"
+    ]
+)
 
     st.markdown("---")
 
