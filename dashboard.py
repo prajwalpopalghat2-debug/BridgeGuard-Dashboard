@@ -1,6 +1,4 @@
-from pathlib import Path
-
-code = r'''import os
+import os
 import pandas as pd
 import plotly.express as px
 import requests
@@ -1144,13 +1142,3 @@ st.markdown(
     """,
     unsafe_allow_html=True
 )
-'''
-
-path = Path("/mnt/data/dashboard.py")
-path.write_text(code, encoding="utf-8")
-
-# Validate Python syntax before providing the file.
-compile(code, str(path), "exec")
-
-print(f"Created and syntax-checked: {path}")
-print(f"Total lines: {len(code.splitlines())}")
