@@ -878,7 +878,7 @@ elif page == "Risk Prediction":
 
     section("Prediction System Overview")
 
-    r1, r2, r3 = st.columns(3)
+    r1, r2, r3, r4 = st.columns(4)
 
     with r1:
         st.metric(
@@ -893,9 +893,19 @@ elif page == "Risk Prediction":
         )
 
     with r3:
+        # Three physical sensor modules are installed in the design.
+        # This is a hardware count, not a live connectivity check.
+        st.metric(
+            "Physical Sensors",
+            "3/3",
+            help="MPU6050, Piezo SM111 and DHT22. This is the configured hardware count."
+        )
+
+    with r4:
         st.metric(
             "Available Sensor Inputs",
-            f"{available_sensor_inputs}/4"
+            f"{available_sensor_inputs}/4",
+            help="Four measurement channels: vibration, temperature, humidity and displacement."
         )
 
     st.info(
@@ -907,6 +917,24 @@ elif page == "Risk Prediction":
     # -----------------------------------------------------
     # SENSOR PARAMETERS
     # -----------------------------------------------------
+
+    section("Sensor Hardware and Measurement Inputs")
+
+    st.caption(
+        "BridgeGuard uses 3 physical sensor modules to provide 4 measurement inputs. "
+        "The OV5640 camera is a separate visual-inspection component and is not counted as a sensor input here."
+    )
+
+    hardware_col1, hardware_col2, hardware_col3 = st.columns(3)
+
+    with hardware_col1:
+        st.metric("MPU6050", "Motion / Acceleration")
+
+    with hardware_col2:
+        st.metric("Piezo SM111", "Vibration")
+
+    with hardware_col3:
+        st.metric("DHT22", "Temperature + Humidity")
 
     section("Sensor Parameters for Risk Analysis")
 
