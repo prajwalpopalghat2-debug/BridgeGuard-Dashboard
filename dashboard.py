@@ -1082,8 +1082,7 @@ elif page == "Reports & Alerts":
             "The dashboard retrieved data from all configured endpoints.",
             "success"
         )
-
-    section("Sensor Data Export")
+section("Sensor Data Export")
 
     if not history.empty:
 
@@ -1094,6 +1093,17 @@ elif page == "Reports & Alerts":
                 columns=["strain"],
                 inplace=True
             )
+
+        # 1. Sort chronologically (oldest to newest) to assign serial IDs
+        export_df = export_df.sort_values("reading_time", ascending=True).reset_index(drop=True)
+        export_df["reading_id"] = export_df.index + 1
+
+        # 2. Sort descending (newest on top) for display and CSV export
+        export_df = export_df.sort_values("reading_time", ascending=False).reset_index(drop=True)
+
+        # 3. Position reading_id as the first column
+        cols = ["reading_id"] + [col for col in export_df.columns if col != "reading_id"]
+        export_df = export_df[cols]
 
         csv_data = export_df.to_csv(
             index=False
@@ -1107,10 +1117,7 @@ elif page == "Reports & Alerts":
         )
 
         st.dataframe(
-            export_df.sort_values(
-                "reading_time",
-                ascending=False
-            ),
+            export_df,
             use_container_width=True,
             hide_index=True
         )
