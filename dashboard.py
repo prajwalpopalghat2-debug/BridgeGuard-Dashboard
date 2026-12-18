@@ -1,6 +1,9 @@
 import os
+import math
+from html import escape
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 import requests
 import streamlit as st
 import streamlit.components.v1 as components
@@ -252,11 +255,12 @@ components.html(
 # 5. API FUNCTIONS
 # =========================================================
 
-def api_get(endpoint):
+def api_get(endpoint, params=None):
     try:
         response = requests.get(
             f"{API_BASE_URL}{endpoint}",
-            timeout=35
+            params=params,
+            timeout=60
         )
         response.raise_for_status()
         return response.json(), None
@@ -352,72 +356,39 @@ def load_dashboard_data():
 
 def prepare_readings(records):
     columns = [
-        "sensor_id",
-        "reading_time",
-        "temperature",
-        "humidity",
-        "vibration",
-        "displacement"
+        "sensor_id", "reading_time", "temperature",
+        "humidity", "vibration"
     ]
-
     if not records:
         return pd.DataFrame(columns=columns)
 
     df = pd.DataFrame(records)
-
-    # Strain is intentionally excluded from this dashboard.
-    if "strain" in df.columns:
-        df.drop(columns=["strain"], inplace=True)
-
     if "reading_time" not in df.columns:
-        for candidate in [
-            "recorded_at",
-            "created_at",
-            "timestamp",
-            "date"
-        ]:
+        for candidate in ("recorded_at", "created_at", "timestamp", "date"):
             if candidate in df.columns:
                 df["reading_time"] = df[candidate]
                 break
 
-    if "reading_time" not in df.columns:
-        df["reading_time"] = pd.NaT
-
-    for column in columns:
-        if column not in df.columns:
-            df[column] = None
-
+    # Limit display and export to the supported legacy channels.
+    df = df.reindex(columns=columns).copy()
     df["reading_time"] = pd.to_datetime(
-        df["reading_time"],
-        errors="coerce",
-        utc=True
+        df["reading_time"], errors="coerce", utc=True
     )
-
-    for column in [
-        "temperature",
-        "humidity",
-        "vibration",
-        "displacement"
-    ]:
-        df[column] = pd.to_numeric(
-            df[column],
-            errors="coerce"
+    for column in ("temperature", "humidity", "vibration"):
+        df[column] = pd.to_numeric(df[column], errors="coerce")
+        df[column] = df[column].replace(
+            [float("inf"), float("-inf")], float("nan")
         )
-
-    df = df.sort_values(
-        "reading_time",
-        ascending=True,
-        na_position="last"
-    )
-
-    return df.reset_index(drop=True)
+    return df.sort_values(
+        "reading_time", ascending=True, na_position="first"
+    ).reset_index(drop=True)
 
 
 def latest_value(df, column):
     if df.empty or column not in df.columns:
         return None
 
-    values = df[column].dropna()
+    values = df.loc[df["reading_time"].notna(), column].dropna()
 
     if values.empty:
         return None
@@ -426,9 +397,9 @@ def latest_value(df, column):
 
 
 def format_metric(value, suffix="", decimals=2):
-    if value is None or pd.isna(value):
+    value = finite_number(value)
+    if value is None:
         return "NO DATA"
-
     return f"{value:.{decimals}f}{suffix}"
 
 
@@ -450,12 +421,360 @@ def show_alert(title, description, level="warning"):
     st.markdown(
         f"""
         <div class="{css_class}">
-            <div class="alert-title">{title}</div>
-            <div class="alert-description">{description}</div>
+            <div class="alert-title">{escape(str(title))}</div>
+            <div class="alert-description">{escape(str(description))}</div>
         </div>
         """,
         unsafe_allow_html=True
     )
+
+
+# =========================================================
+# ML DATA — READ ONLY, NEVER STORE OR SIMULATE ON REFRESH
+# =========================================================
+
+RISK_CLASSES = ["Healthy", "Minor", "Moderate", "Severe"]
+RISK_COLORS = {
+    "Healthy": "#16A34A",
+    "Minor": "#D97706",
+    "Moderate": "#EA580C",
+    "Severe": "#DC2626"
+}
+SOURCE_LABELS = {
+    "manual_test": "Manual test",
+    "simulated": "Simulated",
+    "real_sensor": "Real sensor"
+}
+SENSOR_GROUPS = {
+    "MPU6050": {
+        "accel_x_g": ("Acceleration X", "g"),
+        "accel_y_g": ("Acceleration Y", "g"),
+        "accel_z_g": ("Acceleration Z", "g"),
+        "gyro_x_dps": ("Gyroscope X", "°/s"),
+        "gyro_y_dps": ("Gyroscope Y", "°/s"),
+        "gyro_z_dps": ("Gyroscope Z", "°/s")
+    },
+    "DHT22": {
+        "temperature": ("Temperature", "°C"),
+        "humidity": ("Humidity", "%")
+    },
+    "Piezoelectric AO/DO": {
+        "rms_voltage_v": ("RMS voltage", "V"),
+        "peak_voltage_v": ("Peak voltage", "V"),
+        "dominant_frequency_hz": ("Dominant frequency", "Hz"),
+        "impact_count": ("Impact count / window", "events")
+    }
+}
+FEATURE_NAMES = [
+    field for group in SENSOR_GROUPS.values() for field in group
+]
+
+
+def finite_number(value, low=None, high=None):
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (ValueError, TypeError, OverflowError):
+        return None
+    if not math.isfinite(number):
+        return None
+    if low is not None and number < low:
+        return None
+    if high is not None and number > high:
+        return None
+    return number
+
+
+def format_time(value):
+    time = pd.to_datetime(value, errors="coerce", utc=True)
+    if pd.isna(time):
+        return "Unknown time"
+    return time.tz_convert("Asia/Kolkata").strftime("%d %b %Y, %H:%M:%S IST")
+
+
+def id_value(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def matching_prediction(record, bridge_id, source):
+    return (
+        isinstance(record, dict)
+        and id_value(record.get("bridge_id")) == bridge_id
+        and record.get("data_source") == source
+        and record.get("risk_level") in RISK_CLASSES
+    )
+
+
+@st.cache_data(ttl=5, show_spinner=False)
+def load_prediction_data(bridge_id, source, include_history=False):
+    params = {"bridge_id": bridge_id, "data_source": source}
+    latest_payload, latest_error = api_get("/ml/latest", params=params)
+    latest = None
+
+    if latest_error is None:
+        if not isinstance(latest_payload, dict) or latest_payload.get("status") != "success" or "data" not in latest_payload:
+            latest_error = "Unexpected response from the latest prediction API."
+        else:
+            candidate = latest_payload["data"]
+            if candidate is not None:
+                if matching_prediction(candidate, bridge_id, source):
+                    latest = candidate
+                else:
+                    latest_error = "Prediction did not match the selected bridge or source."
+
+    records, history_error = [], None
+    if include_history:
+        payload, history_error = api_get(
+            "/ml/history",
+            params={**params, "limit": 150}
+        )
+        if history_error is None:
+            if (
+                not isinstance(payload, dict)
+                or payload.get("status") != "success"
+                or not isinstance(payload.get("data"), list)
+            ):
+                history_error = "Unexpected response from the prediction history API."
+            else:
+                records = [
+                    row for row in payload["data"]
+                    if matching_prediction(row, bridge_id, source)
+                ]
+    return latest, records, latest_error, history_error
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def load_model_info():
+    data, error = api_get("/ml/info")
+    if error:
+        return {}, error
+    if not isinstance(data, dict):
+        return {}, "Unexpected model information response."
+    return data, None
+
+
+def get_sensor_inputs(prediction):
+    values = prediction.get("sensor_inputs") if prediction else None
+    return values if isinstance(values, dict) else {}
+
+
+def display_probability(value):
+    return format_metric(finite_number(value, 0, 100), " %")
+
+
+def show_source_notice(source):
+    if source == "manual_test":
+        st.warning("Manual test data selected — these are stored demonstration inputs, not live bridge measurements.")
+    elif source == "simulated":
+        st.warning("Simulated data selected — these are not actual sensor measurements.")
+    else:
+        st.info("Real sensor source selected. Only records labeled real_sensor are displayed; live device connectivity is not verified here.")
+    st.caption("Experimental model trained on synthetic data. Predicted classes, scores and uncalibrated model probabilities are not a structural safety assessment.")
+
+
+def render_prediction_summary(prediction, source, error=None):
+    show_source_notice(source)
+    if error:
+        st.error("Latest prediction unavailable: " + error)
+    elif prediction is None:
+        st.info("No stored predictions for this bridge and data source.")
+
+    risk_level = prediction.get("risk_level", "NO DATA") if prediction else "NO DATA"
+    score = finite_number(prediction.get("risk_score"), 0, 100) if prediction else None
+    probability = prediction.get("model_probability_percent") if prediction else None
+    values = get_sensor_inputs(prediction)
+    complete = sum(
+        all(finite_number(values.get(field)) is not None for field in fields)
+        for fields in SENSOR_GROUPS.values()
+    )
+    cols = st.columns(4)
+    cols[0].metric("Predicted condition", risk_level)
+    cols[1].metric("Prototype risk score", format_metric(score, " / 100"))
+    cols[2].metric("Model probability", display_probability(probability))
+    cols[3].metric(
+        "Complete sensor input groups", f"{complete}/3",
+        help="Counts all required features in each group of the selected stored prediction; this is not hardware connectivity."
+    )
+    if prediction:
+        st.caption(
+            f"Prediction #{prediction.get('prediction_id', 'Unknown')} | "
+            f"Bridge #{prediction.get('bridge_id', 'Unknown')} | "
+            f"Model v{prediction.get('model_version', 'Unknown')} | "
+            f"{format_time(prediction.get('prediction_time'))}"
+        )
+    else:
+        st.caption("OV5640 camera is separate and excluded from the three sensor input groups.")
+
+
+def render_prediction_details(prediction):
+    if not prediction:
+        return
+
+    score = finite_number(prediction.get("risk_score"), 0, 100)
+    chart1, chart2 = st.columns(2)
+
+    with chart1:
+        st.markdown("**Prototype Risk Score**")
+        if score is None:
+            st.info("Risk score is not available.")
+        else:
+            # No invented risk thresholds or engineering safety zones.
+            fig = go.Figure(go.Indicator(
+                mode="gauge+number",
+                value=score,
+                number={"suffix": " / 100", "valueformat": ".2f"},
+                gauge={
+                    "axis": {"range": [0, 100]},
+                    "bar": {"color": BLUE},
+                    "bgcolor": "#E6EBF2",
+                    "borderwidth": 0
+                }
+            ))
+            fig.update_layout(
+                height=300, margin=dict(l=25, r=25, t=25, b=10),
+                paper_bgcolor="white", font=dict(color=NAVY)
+            )
+            st.plotly_chart(fig, use_container_width=True)
+        st.caption("Ordinal model score — not a probability of bridge failure.")
+
+    with chart2:
+        st.markdown("**Model Class Probabilities**")
+        probabilities = prediction.get("class_probabilities")
+        probabilities = probabilities if isinstance(probabilities, dict) else {}
+        data = pd.DataFrame([
+            {"Condition": label, "Probability (%)": finite_number(probabilities.get(label), 0, 100)}
+            for label in RISK_CLASSES
+        ]).dropna(subset=["Probability (%)"])
+        if data.empty:
+            st.info("Class probabilities are not available.")
+        else:
+            fig = px.bar(
+                data, x="Condition", y="Probability (%)",
+                color="Condition", color_discrete_map=RISK_COLORS,
+                category_orders={"Condition": RISK_CLASSES},
+                range_y=[0, 100]
+            )
+            fig.update_traces(texttemplate="%{y:.2f}%", textposition="auto")
+            fig.update_layout(
+                height=300, showlegend=False, margin=dict(l=15, r=15, t=15, b=15),
+                plot_bgcolor="white", paper_bgcolor="white", font=dict(color=NAVY)
+            )
+            st.plotly_chart(fig, use_container_width=True)
+
+    section("Sensor Hardware and Prediction Inputs")
+    st.caption("These are the twelve values used for the selected prediction, not a live device connectivity check.")
+    inputs = get_sensor_inputs(prediction)
+    columns = st.columns(3)
+    for col, (group, fields) in zip(columns, SENSOR_GROUPS.items()):
+        with col:
+            st.markdown(f"**{group}**")
+            valid = sum(finite_number(inputs.get(field)) is not None for field in fields)
+            st.caption(f"{valid}/{len(fields)} features available")
+            for field, (label, unit) in fields.items():
+                value = finite_number(inputs.get(field))
+                st.metric(
+                    label,
+                    format_metric(value, " " + unit, 0 if field == "impact_count" else 3)
+                )
+
+    st.caption(
+        "Impact measurement window: "
+        + str(prediction.get("impact_window_seconds", "Unknown"))
+        + " seconds. Camera inspections are independent."
+    )
+    warnings = prediction.get("input_warnings")
+    if isinstance(warnings, list) and warnings:
+        for warning in warnings:
+            st.warning(str(warning))
+    elif isinstance(warnings, list):
+        st.caption("No input warnings were reported by the model. This is not sensor calibration or safety validation.")
+
+
+def prediction_dataframe(records):
+    rows = []
+    for prediction in records:
+        row = {
+            "prediction_id": id_value(prediction.get("prediction_id")),
+            "bridge_id": id_value(prediction.get("bridge_id")),
+            "prediction_time": prediction.get("prediction_time"),
+            "risk_level": prediction.get("risk_level"),
+            "risk_score": finite_number(prediction.get("risk_score"), 0, 100),
+            "model_probability_percent": finite_number(prediction.get("model_probability_percent"), 0, 100),
+            "data_source": prediction.get("data_source"),
+            "model_version": prediction.get("model_version"),
+            "dataset_type": prediction.get("dataset_type"),
+            "prototype_only": prediction.get("prototype_only"),
+            "real_world_validated": prediction.get("real_world_validated")
+        }
+        inputs = get_sensor_inputs(prediction)
+        for field in FEATURE_NAMES:
+            row[field] = finite_number(inputs.get(field))
+        probs = prediction.get("class_probabilities")
+        probs = probs if isinstance(probs, dict) else {}
+        for label in RISK_CLASSES:
+            row[f"probability_{label.lower()}_percent"] = finite_number(probs.get(label), 0, 100)
+        rows.append(row)
+
+    df = pd.DataFrame(rows)
+    if not df.empty:
+        df["prediction_time"] = pd.to_datetime(
+            df["prediction_time"], errors="coerce", utc=True
+        )
+        df = df.sort_values(
+            ["prediction_time", "prediction_id"],
+            ascending=[True, True], na_position="first"
+        ).reset_index(drop=True)
+    return df
+
+
+def render_prediction_history(records, source, bridge_id, error=None, show_chart=True):
+    section("Stored Prediction History")
+    if error:
+        st.error("Prediction history unavailable: " + error)
+        return
+
+    df = prediction_dataframe(records)
+    if df.empty:
+        st.info("No history for the selected bridge and data source.")
+        return
+
+    st.caption(f"{len(df)} retrieved records | {SOURCE_LABELS[source]} | Bridge #{bridge_id}. Up to 150 most recent records.")
+    chart_data = df.dropna(subset=["prediction_time", "risk_score"]).copy()
+    if show_chart and not chart_data.empty:
+        chart_data["Time (IST)"] = chart_data["prediction_time"].dt.tz_convert("Asia/Kolkata")
+        fig = px.line(
+            chart_data, x="Time (IST)", y="risk_score", markers=True,
+            hover_data=["risk_level", "prediction_id", "model_version"],
+            labels={"risk_score": "Prototype risk score / 100"},
+            range_y=[0, 100]
+        )
+        fig.update_traces(line_color=BLUE)
+        fig.update_layout(
+            height=335, plot_bgcolor="white", paper_bgcolor="white",
+            margin=dict(l=15, r=15, t=15, b=15), font=dict(color=NAVY)
+        )
+        st.plotly_chart(fig, use_container_width=True)
+        if len(chart_data) == 1:
+            st.caption("One recorded prediction is available; a trend requires additional records.")
+
+    display = df[[
+        "prediction_id", "prediction_time", "risk_level",
+        "risk_score", "model_probability_percent",
+        "model_version", "data_source"
+    ]].copy()
+    display["prediction_time"] = display["prediction_time"].map(format_time)
+    st.dataframe(display.iloc[::-1], use_container_width=True, hide_index=True)
+    st.download_button(
+        "Download ML Prediction History CSV",
+        data=df.iloc[::-1].to_csv(index=False).encode("utf-8"),
+        file_name=f"bridgeguard_predictions_bridge_{bridge_id}_{source}.csv",
+        mime="text/csv"
+    )
+    st.caption("CSV includes the stored input features and class probabilities; timestamps in the CSV are UTC.")
 
 
 # =========================================================
@@ -470,13 +789,18 @@ def show_alert(title, description, level="warning"):
     api_errors
 ) = load_dashboard_data()
 
-history = prepare_readings(raw_readings)
+bridges = [row for row in bridges if isinstance(row, dict)]
+sensors = [row for row in sensors if isinstance(row, dict)]
+raw_readings = [row for row in raw_readings if isinstance(row, dict)]
 
-temperature = latest_value(history, "temperature")
-humidity = latest_value(history, "humidity")
-vibration = latest_value(history, "vibration")
-displacement = latest_value(history, "displacement")
-
+# Exclude obsolete hardware registrations from this dashboard.
+sensors = [
+    row for row in sensors
+    if not any(
+        obsolete in (str(row.get("sensor_type") or "") + " " + str(row.get("sensor_name") or "")).lower()
+        for obsolete in ("strain", "displacement", "sm111", "sm-111")
+    )
+]
 
 # =========================================================
 # 8. SIDEBAR
@@ -523,7 +847,52 @@ with st.sidebar:
     st.code(API_BASE_URL, language=None)
 
     st.markdown("---")
+
+    bridge_options = {
+        id_value(row.get("bridge_id")): str(row.get("bridge_name") or "Unnamed bridge")
+        for row in bridges if id_value(row.get("bridge_id")) is not None
+    }
+    if bridge_options:
+        bridge_id = st.selectbox(
+            "Bridge",
+            options=sorted(bridge_options),
+            format_func=lambda value: f"{bridge_options[value]} (#{value})"
+        )
+    else:
+        bridge_id = 1
+        st.caption("Bridge list unavailable; using configured test bridge #1.")
+
+    data_source = st.selectbox(
+        "ML prediction data source",
+        options=list(SOURCE_LABELS),
+        format_func=lambda source: SOURCE_LABELS[source],
+        help="Select one source. Test predictions are never presented as live sensor readings."
+    )
+    st.caption("Auto refresh: every 10 seconds")
     st.caption("BridgeGuard Development Build")
+
+
+# Scope raw sensor history to the selected bridge's supported sensors.
+selected_sensors = [
+    row for row in sensors if id_value(row.get("bridge_id")) == bridge_id
+]
+sensor_ids = {
+    id_value(row.get("sensor_id")) for row in selected_sensors
+    if id_value(row.get("sensor_id")) is not None
+}
+history = prepare_readings([
+    row for row in raw_readings if id_value(row.get("sensor_id")) in sensor_ids
+])
+temperature = latest_value(history, "temperature")
+humidity = latest_value(history, "humidity")
+vibration = latest_value(history, "vibration")
+
+# Request ML history only on the pages that use it.
+latest_prediction, ml_records, latest_error, ml_history_error = (
+    load_prediction_data(bridge_id, data_source, page in ("Risk Prediction", "Reports & Alerts"))
+    if page in ("Command Center", "Risk Prediction", "Reports & Alerts")
+    else (None, [], None, None)
+)
 
 
 # =========================================================
@@ -532,9 +901,13 @@ with st.sidebar:
 
 if page == "Command Center":
 
-    section("Live Sensor Readings")
+    section("AI Risk Prediction")
+    render_prediction_summary(latest_prediction, data_source, latest_error)
 
-    c1, c2, c3, c4 = st.columns(4)
+    section("Stored Sensor Readings")
+    st.caption("Legacy sensor-data records do not identify data source. Recency is not proof of live ESP32 connectivity.")
+
+    c1, c2, c3 = st.columns(3)
 
     with c1:
         st.metric(
@@ -554,12 +927,6 @@ if page == "Command Center":
             format_metric(vibration)
         )
 
-    with c4:
-        st.metric(
-            "Displacement",
-            format_metric(displacement)
-        )
-
     section("System Overview")
 
     s1, s2, s3 = st.columns(3)
@@ -568,7 +935,7 @@ if page == "Command Center":
         st.metric("Registered Bridges", len(bridges))
 
     with s2:
-        st.metric("Registered Sensors", len(sensors))
+        st.metric("Registered Sensors", len(selected_sensors))
 
     with s3:
         st.metric("Available Readings", len(history))
@@ -585,8 +952,8 @@ if page == "Command Center":
     if history.empty:
         show_alert(
             "No Sensor Readings Available",
-            "The API did not return sensor records. "
-            "No simulated readings are displayed.",
+            "No matching legacy sensor records were returned. "
+            "No substitute readings are fabricated.",
             "warning"
         )
     else:
@@ -607,8 +974,8 @@ if page == "Command Center":
                 )
             else:
                 show_alert(
-                    "Sensor Data Received",
-                    "The API returned a recent sensor reading.",
+                    "Recent Stored Reading",
+                    "The API returned a recent stored reading; its source is not identified.",
                     "success"
                 )
 
@@ -714,7 +1081,7 @@ elif page == "Sensor Intelligence":
     section("Sensor Intelligence")
 
     st.caption(
-        "Historical readings received from the BridgeGuard API."
+        "Stored legacy sensor readings for the selected bridge. Source is not identified by this endpoint."
     )
 
     channel = st.selectbox(
@@ -722,16 +1089,14 @@ elif page == "Sensor Intelligence":
         [
             "temperature",
             "humidity",
-            "vibration",
-            "displacement"
+            "vibration"
         ]
     )
 
     labels = {
         "temperature": "Temperature (°C)",
         "humidity": "Humidity (%)",
-        "vibration": "Vibration (API units)",
-        "displacement": "Displacement (API units)"
+        "vibration": "Vibration (API units)"
     }
 
     if (
@@ -784,9 +1149,9 @@ elif page == "Sensor Intelligence":
 
     section("Registered Sensors")
 
-    if sensors:
+    if selected_sensors:
         st.dataframe(
-            pd.DataFrame(sensors),
+            pd.DataFrame(selected_sensors),
             use_container_width=True,
             hide_index=True
         )
@@ -801,6 +1166,7 @@ elif page == "Sensor Intelligence":
 elif page == "Environment":
 
     section("Environmental Monitoring")
+    st.caption("Stored legacy sensor readings for the selected bridge; source is not identified.")
 
     e1, e2 = st.columns(2)
 
@@ -849,209 +1215,25 @@ elif page == "Environment":
 elif page == "Risk Prediction":
 
     section("Structural Risk Prediction")
+    render_prediction_summary(latest_prediction, data_source, latest_error)
+    render_prediction_details(latest_prediction)
 
-    st.caption(
-        "Monitor structural and environmental sensor inputs "
-        "and view the readiness of the BridgeGuard risk engine."
-    )
+    # Display verified model metadata separately from a stored prediction.
+    section("Model Information")
+    info, info_error = load_model_info()
+    if info_error:
+        st.info("Model information unavailable: " + info_error)
+    else:
+        evaluation = info.get("evaluation")
+        evaluation = evaluation if isinstance(evaluation, dict) else {}
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Model version", str(info.get("model_version", "Unknown")))
+        m2.metric("Decision trees", str(info.get("number_of_trees", "Unknown")))
+        m3.metric("Synthetic test accuracy", display_probability(evaluation.get("accuracy_percent")))
+        m4.metric("Synthetic Severe recall", display_probability(evaluation.get("severe_recall_percent")))
+        st.caption("Evaluation metrics describe the independent synthetic test set, not real-world structural safety performance.")
 
-    # Count how many of the four sensor channels contain data.
-    risk_channels = [
-        "temperature",
-        "humidity",
-        "vibration",
-        "displacement"
-    ]
-
-    available_sensor_inputs = sum(
-        1
-        for channel_name in risk_channels
-        if (
-            not history.empty
-            and history[channel_name].notna().any()
-        )
-    )
-
-    # -----------------------------------------------------
-    # PREDICTION SYSTEM OVERVIEW
-    # -----------------------------------------------------
-
-    section("Prediction System Overview")
-
-    r1, r2, r3, r4 = st.columns(4)
-
-    with r1:
-        st.metric(
-            "Overall Risk Level",
-            "NOT EVALUATED"
-        )
-
-    with r2:
-        st.metric(
-            "Prediction Model",
-            "Integration Pending"
-        )
-
-    with r3:
-        # Three physical sensor modules are installed in the design.
-        # This is a hardware count, not a live connectivity check.
-        st.metric(
-            "Physical Sensors",
-            "3/3",
-            help="MPU6050, Piezo SM111 and DHT22. This is the configured hardware count."
-        )
-
-    with r4:
-        st.metric(
-            "Available Sensor Inputs",
-            f"{available_sensor_inputs}/4",
-            help="Four measurement channels: vibration, temperature, humidity and displacement."
-        )
-
-    st.info(
-        "The risk prediction model has not yet been connected. "
-        "This page currently displays sensor input availability, "
-        "not a calculated structural risk score."
-    )
-
-    # -----------------------------------------------------
-    # SENSOR PARAMETERS
-    # -----------------------------------------------------
-
-    section("Sensor Hardware and Measurement Inputs")
-
-    st.caption(
-        "BridgeGuard uses 3 physical sensor modules to provide 4 measurement inputs. "
-        "The OV5640 camera is a separate visual-inspection component and is not counted as a sensor input here."
-    )
-
-    hardware_col1, hardware_col2, hardware_col3 = st.columns(3)
-
-    with hardware_col1:
-        st.metric("MPU6050", "Motion / Acceleration")
-
-    with hardware_col2:
-        st.metric("Piezo SM111", "Vibration")
-
-    with hardware_col3:
-        st.metric("DHT22", "Temperature + Humidity")
-
-    section("Sensor Parameters for Risk Analysis")
-
-    p1, p2, p3, p4 = st.columns(4)
-
-    with p1:
-        st.metric(
-            "Temperature",
-            format_metric(temperature, " °C")
-        )
-
-    with p2:
-        st.metric(
-            "Humidity",
-            format_metric(humidity, " %")
-        )
-
-    with p3:
-        st.metric(
-            "Vibration",
-            format_metric(vibration)
-        )
-
-    with p4:
-        st.metric(
-            "Displacement",
-            format_metric(displacement)
-        )
-
-    # -----------------------------------------------------
-    # INPUT AVAILABILITY
-    # -----------------------------------------------------
-
-    section("Prediction Input Status")
-
-    parameters = {
-        "Temperature": temperature,
-        "Humidity": humidity,
-        "Vibration": vibration,
-        "Displacement": displacement
-    }
-
-    for parameter, value in parameters.items():
-
-        if value is not None and not pd.isna(value):
-            st.success(
-                f"{parameter}: Sensor data available"
-            )
-        else:
-            st.warning(
-                f"{parameter}: Waiting for sensor data"
-            )
-
-    # -----------------------------------------------------
-    # RISK ANALYSIS MODULES
-    # -----------------------------------------------------
-
-    section("Risk Analysis Modules")
-
-    risk1, risk2 = st.columns(2)
-
-    with risk1:
-        st.markdown("**Structural Risk Assessment**")
-
-        st.info(
-            "Planned analysis of vibration and displacement "
-            "patterns to identify potential structural anomalies."
-        )
-
-        st.metric(
-            "Structural Risk Classification",
-            "PENDING"
-        )
-
-    with risk2:
-        st.markdown("**Environmental Risk Assessment**")
-
-        st.info(
-            "Planned analysis of temperature and humidity "
-            "variations to identify environmental risk conditions."
-        )
-
-        st.metric(
-            "Environmental Risk Classification",
-            "PENDING"
-        )
-
-    # -----------------------------------------------------
-    # PREDICTION PIPELINE
-    # -----------------------------------------------------
-
-    section("AI-Based Risk Prediction")
-
-    show_alert(
-        "Prediction Engine Under Development",
-        "A validated machine-learning model or calibrated "
-        "engineering thresholds are required before risk levels "
-        "can be calculated. No artificial risk score is displayed.",
-        "warning"
-    )
-
-    st.markdown("### Planned Prediction Pipeline")
-
-    st.markdown(
-        """
-        1. Collect real-time sensor readings from ESP32-S3.
-        2. Retrieve historical readings from PostgreSQL.
-        3. Perform data preprocessing and feature extraction.
-        4. Apply a trained and validated Machine Learning model.
-        5. Classify structural risk into appropriate severity levels.
-        6. Generate risk alerts and display prediction results.
-        """
-    )
-
-    st.caption(
-        "BridgeGuard Risk Prediction Engine | Development Build"
-    )
+    render_prediction_history(ml_records, data_source, bridge_id, ml_history_error)
 
 
 # =========================================================
@@ -1095,9 +1277,11 @@ elif page == "Reports & Alerts":
 
     section("Reports & Alerts")
 
-    if api_errors:
+    report_errors = api_errors + [error for error in (latest_error, ml_history_error) if error]
 
-        for error in api_errors:
+    if report_errors:
+
+        for error in report_errors:
             show_alert(
                 "API Error",
                 error,
@@ -1116,12 +1300,6 @@ elif page == "Reports & Alerts":
     if not history.empty:
 
         export_df = history.copy()
-
-        if "strain" in export_df.columns:
-            export_df.drop(
-                columns=["strain"],
-                inplace=True
-            )
 
         csv_data = export_df.to_csv(
             index=False
@@ -1147,6 +1325,12 @@ elif page == "Reports & Alerts":
         st.info(
             "There is no sensor history available to export."
         )
+
+
+    show_source_notice(data_source)
+    render_prediction_history(
+        ml_records, data_source, bridge_id, ml_history_error, show_chart=False
+    )
 
 
 # =========================================================
